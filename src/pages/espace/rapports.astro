@@ -2,7 +2,7 @@
 import Viewer from '../../layouts/Viewer.astro';
 import Selecteur from '../../components/espace/Selecteur.astro';
 import { documentsDuViewer, ficheDuViewer, portefeuillesDuViewer } from '../../lib/db';
-import { dateCourte, dateLongue, euros } from '../../lib/format';
+import { dateCourte, dateLongue, euros, texteOuDate } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { choixPortefeuille, journaliser } from '../../lib/espace';
@@ -32,7 +32,7 @@ const groupes: { titre: string; docs: typeof documents }[] = [
 const lignes: [string, string | null][] = fiche
   ? [
       ['Profil', fiche.profil_risque ? `${fiche.profil_risque}${fiche.profil_note !== null ? ` (note ${fiche.profil_note})` : ''}` : null],
-      ['Horizon', fiche.horizon],
+      ['Horizon', fiche.horizon ? texteOuDate(fiche.horizon) : null],
       ['Perte maximale acceptée', fiche.perte_max_cents !== null ? euros(fiche.perte_max_cents) : null],
       ['Liquidité à préserver', fiche.liquidite_cents !== null ? euros(fiche.liquidite_cents) : null],
       ['Règle de rééquilibrage', fiche.regle_reequilibrage],

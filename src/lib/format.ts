@@ -58,6 +58,12 @@ export function dateLongue(iso: string): string {
   return `${j === 1 ? '1er' : j} ${MOIS[m - 1]} ${a}`;
 }
 
+/** Champ de saisie libre qui peut contenir une date : "2036-12-31" -> "31 décembre 2036" ; tout autre texte ("8 ans") reste tel quel. */
+export function texteOuDate(saisie: string): string {
+  const iso = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(saisie.trim());
+  return iso ? dateLongue(saisie.trim()) : saisie;
+}
+
 /** "2026-11-15" ou "2026-11" -> "novembre 2026". */
 export function moisAn(iso: string): string {
   const { a, m } = parties(iso);
