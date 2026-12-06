@@ -21,6 +21,14 @@ Le champ **versements cumulés** reste vide s'il n'y a eu ni apport ni retrait :
 ## 4. Corriger
 Onglet **Historique** : la liste des points mensuels. Pour corriger une date, saisissez à nouveau un point à cette date : il remplace l'ancien.
 
+## 5. Déposer le rapport trimestriel
+Onglet **Rapports** de la fiche du client, bloc **Rapport trimestriel** :
+1. Choisissez le **trimestre** concerné.
+2. Choisissez le **fichier PDF** (10 Mo au plus).
+3. Cliquez sur **Déposer le rapport trimestriel**.
+
+Le client le voit aussitôt en tête de « Stratégie et rapports », avec le trimestre et un bouton **Télécharger le PDF**. Les trimestres précédents restent consultables. Un seul rapport par trimestre : en déposer un second pour le même trimestre **remplace** le premier (pratique pour corriger une erreur).
+
 ## À savoir
 - La performance demande **au moins deux arrêtés à deux dates différentes**. Avec un seul, l'écran indique « Non calculable » : ce n'est pas une erreur.
 - « Historique » n'écrit que le point d'historique ; l'état du portefeuille (enveloppes et lignes) se met à jour par **Nouvel arrêté**. Si les deux divergent, le tableau de bord le signale.

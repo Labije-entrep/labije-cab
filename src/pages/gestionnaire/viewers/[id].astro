@@ -16,6 +16,7 @@ import {
 } from '../../../lib/db';
 import { euros, pourcent, dateCourte } from '../../../lib/format';
 import { LIMITE_PDF, MESSAGES_REFUS } from '../../../lib/fichiers';
+import { libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
 import { clesMarqueesDe, libellesDe } from '../../../lib/listes';
 import { MARQUEUR, marqueursDeLaListe } from '../../../lib/marqueurs';
 
@@ -91,7 +92,9 @@ const MSG_RAPPORTS: Record<string, string> = {
   date: 'Date au format AAAA-MM-JJ.',
   categorie: 'Catégorie inconnue.',
   portefeuille: 'Portefeuille inconnu pour ce viewer, ou archivé : choisissez un portefeuille actif, ou tout le dossier.',
+  trimestre: 'Trimestre invalide : choisissez un trimestre dans la liste.',
 };
+const TRIMESTRES = onglet === 'rapports' ? trimestresProposes(new Date()) : [];
 const erreurRapport = MSG_RAPPORTS[p.get('erreur') ?? ''] ?? null;
 const sansClos = onglet === 'mouvements' && (await clesMarqueesDe(db, tenant.id, 'statut_mouvement', MARQUEUR.CLOS)).length === 0;
 const mouvements = onglet === 'mouvements' ? await mouvementsDuViewer(db, viewer.id) : [];
@@ -133,6 +136,8 @@ let compteur = 0;
   )}
   {p.get('ok') === '1' && <p class="info">Enregistré.</p>}
   {p.get('ok') === 'document' && <p class="info" role="status">Rapport déposé : le viewer peut le télécharger.</p>}
+  {p.get('ok') === 'trimestre' && <p class="info" role="status">Rapport trimestriel déposé : le viewer le voit en tête de « Stratégie et rapports ».</p>}
+  {p.get('ok') === 'trimestre_remplace' && <p class="info" role="status">Rapport trimestriel remplacé : l'ancien fichier de ce trimestre a été retiré.</p>}
   {p.get('ok') === 'supprime' && <p class="info" role="status">Rapport retiré.</p>}
   {p.get('ok') === 'rattache' && <p class="info" role="status">Rapport rattaché : le fichier n’a pas été touché.</p>}
   {erreurRapport && <p class="info alerte" role="alert">{erreurRapport}</p>}
@@ -598,6 +603,25 @@ let compteur = 0;
   )}
   {onglet === 'rapports' && (
     <>
+      <h2>Rapport trimestriel</h2>
+      <p class="aide">Le PDF déposé ici apparaît en tête de « Stratégie et rapports » dans l'espace du viewer, avec son trimestre et un bouton de téléchargement. Un seul rapport par trimestre : en déposer un second pour le même trimestre remplace le premier.</p>
+      <form method="post" action={`/gestionnaire/fichiers/rapport-trimestriel?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
+        <div class="grille">
+          <div class="groupe">
+            <label class="etiquette" for="periode">Trimestre concerné *</label>
+            <select class="champ" id="periode" name="periode" required>
+              {TRIMESTRES.map((k) => <option value={k}>{libelleTrimestre(k)}{documents.some((d) => d.trimestre === k) ? ' (déjà déposé : sera remplacé)' : ''}</option>)}
+            </select>
+          </div>
+          <div class="groupe">
+            <label class="etiquette" for="fichier_trimestre">Fichier PDF *</label>
+            <input class="champ" id="fichier_trimestre" name="fichier" type="file" accept="application/pdf" required />
+          </div>
+        </div>
+        <div class="actions"><button class="btn-plein" type="submit">Déposer le rapport trimestriel</button></div>
+      </form>
+      <hr class="filet" />
+      <h2>Autres documents</h2>
       <p class="aide">Les rapports déposés ici s'affichent dans l'onglet « Stratégie et rapports » de l'espace du viewer, sous l'entité qu'ils visent ; sans portefeuille choisi, ils valent pour tout le dossier. Un portefeuille archivé n'est plus proposé, mais ses rapports restent consultables. PDF seulement, {LIMITE_PDF / 1024 / 1024} Mo au plus ; le type est vérifié sur le contenu du fichier.</p>
       <form method="post" action={`/gestionnaire/fichiers/document?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
         <div class="grille">
@@ -633,9 +657,9 @@ let compteur = 0;
                 <tr>
                   <td>{dateCourte(d.date)}</td>
                   <td>{d.cle_fichier ? <a href={`/fichiers/document/${encodeURIComponent(d.id)}`}>{d.titre}</a> : d.titre}</td>
-                  <td>{CATEGORIES_DOC.find(([k]) => k === d.categorie)?.[1] ?? d.categorie}</td>
+                  <td>{d.trimestre ? 'Rapport trimestriel' : (CATEGORIES_DOC.find(([k]) => k === d.categorie)?.[1] ?? d.categorie)}</td>
                   <td>
-                    <form method="post" action={`/gestionnaire/fichiers/rattacher/${encodeURIComponent(d.id)}`} class="actions" style="margin: 0">
+                    {d.trimestre ? <span class="aide">Tout le dossier</span> : <form method="post" action={`/gestionnaire/fichiers/rattacher/${encodeURIComponent(d.id)}`} class="actions" style="margin: 0">
                       <select class="champ" name="portefeuille_id" aria-label={`Portefeuille concerné par « ${d.titre} »`} style="min-width: 10rem">
                         <option value="" selected={!d.portefeuille_id}>Tout le dossier</option>
                         {/* Le portefeuille actuel reste proposé même archivé, pour que la liste dise la vérité ; les autres archivés ne le sont pas. */}
@@ -644,7 +668,7 @@ let compteur = 0;
                         ))}
                       </select>
                       <button class="btn" type="submit">Rattacher</button>
-                    </form>
+                    </form>}
                   </td>
                   <td class="num">
                     <form method="post" action={`/gestionnaire/fichiers/supprimer/${encodeURIComponent(d.id)}`}><button class="btn" type="submit">Retirer</button></form>
