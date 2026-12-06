@@ -11,14 +11,16 @@
 2. Cliquez sur **« Ouvrir : le cabinet »**. Vous arrivez dans l'espace du gestionnaire, déjà connecté : pas de mot de passe, pas de code.
 3. Pour voir ce que voit **un client**, revenez à l'adresse de départ (la même, qui finit par `/demo`) et cliquez sur **« Ouvrir : un client du cabinet »**.
 
-Vous pouvez garder deux onglets ouverts, un par espace. Si une des deux vues vous renvoie à une page de connexion, revenez simplement à l'adresse de départ et recliquez.
+4. Pour voir le **site tel que le voit un visiteur**, ouvrez l'adresse de départ **sans** la fin `/demo` (par exemple `https://mots-au-hasard.trycloudflare.com`), de préférence dans une **fenêtre privée** pour ne pas être reconnu comme connecté. Vous y trouvez les pages Approche, Parcours, Notes et Contact : ce sont celles que vous modifiez depuis l'espace du cabinet.
+
+Vous pouvez garder plusieurs onglets ouverts, un par espace et un pour le site. Si une des deux vues vous renvoie à une page de connexion, revenez simplement à l'adresse de départ et recliquez.
 
 ## Que faire ?
 Essayez comme si c'était votre cabinet. Les données sont fictives : **vous ne pouvez rien casser**.
 - **Créer un client**, puis remplir sa fiche.
 - **Faire un arrêté** et regarder le tableau de bord d'un client.
 - **Publier une note** et la voir apparaître sur le site.
-- **Modifier votre site** : textes, couleurs, logo.
+- **Modifier votre site** : textes, couleurs, logo, puis le regarder côté visiteur.
 
 Les fiches « Créer un client », « Remplir un client » et « Paramétrer mon site » vous guident pas à pas.
 
