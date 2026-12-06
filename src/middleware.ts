@@ -95,7 +95,7 @@ const DONNEES_CABINET = ['/gestionnaire', '/api/suivi', '/fichiers'];
 // L'API du suivi n'est pas une « garde » : elle répond 401/403 en JSON au lieu de rediriger (src/lib/api-suivi.ts).
 // /fichiers : rapports et logos de contact, servis après contrôle de session, de locataire et de rôle.
 // Le logo du cabinet (/logo-cabinet) est public par nature : il s'affiche sur le site, sans session.
-const PRIVES = [...GARDES.map((g) => g.prefixe), '/connexion', '/deconnexion', '/api/suivi', '/fichiers'];
+const PRIVES = [...GARDES.map((g) => g.prefixe), '/connexion', '/deconnexion', '/demo', '/api/suivi', '/fichiers'];
 // Les chemins où une session d'un AUTRE cabinet reçoit un 404 (lot 20). La connexion et la déconnexion en sont exclues : elles doivent
 // rester ouvertes à qui arrive avec un cookie qui ne vaut pas ici, pour qu'il puisse se reconnecter chez ce cabinet.
 const SANS_SESSION_ETRANGERE = ['/connexion', '/deconnexion'];

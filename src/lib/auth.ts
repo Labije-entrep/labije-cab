@@ -151,7 +151,13 @@ export async function consommerJeton(
 
   const utilisateur = await utilisateurParId(db, ligne.utilisateur_id);
   if (!utilisateur) return null;
+  await ouvrirSession(db, cookies, utilisateur);
+  return utilisateur;
+}
 
+/** Ouvre une session de 30 jours pour cet utilisateur (hash en base, secret dans le cookie) et purge les sessions expirées. */
+export async function ouvrirSession(db: Base, cookies: AstroCookies, utilisateur: Utilisateur): Promise<void> {
+  const maintenant = iso();
   await db.prepare('DELETE FROM session WHERE expire_le < ?').bind(maintenant).run();
 
   const secret = aleatoire();
@@ -168,7 +174,6 @@ export async function consommerJeton(
     path: '/',
     maxAge: VALIDITE_SESSION_MS / 1000,
   });
-  return utilisateur;
 }
 
 /** L'utilisateur actif de la session portée par le cookie, ou null. */

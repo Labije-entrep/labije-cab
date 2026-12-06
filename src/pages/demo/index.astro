@@ -1,0 +1,22 @@
+---
+import Connexion from '../../layouts/Connexion.astro';
+import { demoOuverte, PROFILS_DEMO } from '../../lib/demo';
+import { envDe } from '../../lib/mail';
+
+// Mode démo (src/lib/demo.ts) : fermé, cette page n'existe pas.
+if (!demoOuverte(envDe(Astro.locals), Astro.locals.tenant?.id)) return Astro.rewrite('/404');
+---
+
+<Connexion titre="Démonstration">
+  <h1>Démonstration</h1>
+  <p>Choisissez ce que vous voulez essayer. Les données sont fictives : vous pouvez tout modifier, tout tester.</p>
+  {
+    PROFILS_DEMO.map((p) => (
+      <form method="post" action={`/demo/${p.cle}`}>
+        <p><strong>{p.libelle}</strong><br />{p.description}</p>
+        <button class="btn-plein" type="submit">Ouvrir : {p.libelle.toLowerCase()}</button>
+      </form>
+    ))
+  }
+  <p>Pour passer d'un espace à l'autre, revenez à cette page : <code>/demo</code>.</p>
+</Connexion>
