@@ -107,7 +107,7 @@ Menu **Réglages**, onglets :
 
 ## 11. Ce que voient vos clients
 
-Votre client se connecte avec son adresse e-mail et voit **son** espace : valorisation, performance de l'année, évolution, répartition, mouvements en cours et rapports. Il peut choisir l'apparence de son espace (liste « Apparence » en pied de page) ; par défaut c'est le thème de votre cabinet. Un client ne voit jamais les données d'un autre client ni celles d'un autre cabinet.
+Votre client se connecte avec son adresse e-mail et voit **son** espace : valorisation, performance de l'année, évolution, répartition, mouvements en cours et rapports (dont votre **rapport trimestriel** PDF, mis en avant en tête de « Stratégie et rapports »). Il peut choisir l'apparence de son espace (liste « Apparence » en pied de page) ; par défaut c'est le thème de votre cabinet. Un client ne voit jamais les données d'un autre client ni celles d'un autre cabinet.
 
 **La marque de la plateforme.** Dans votre espace, dans celui de vos clients et sur la page de connexion, une ligne discrète en pied de page indique « Labije Cab, un logiciel de Labije Software » et mène à la page **Mentions de la plateforme** (`/plateforme`, publique, sans connexion) : société éditrice, rôle de sous-traitant pour les données personnelles, et rappel que le conseil est fourni par votre cabinet, pas par l'éditeur du logiciel. Cette ligne ne se masque pas. Votre site public n'affiche rien de la plateforme ; votre nom et votre logo restent toujours au premier plan.
 

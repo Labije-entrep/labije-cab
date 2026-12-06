@@ -6,6 +6,7 @@ import { dateCourte, dateLongue, euros, texteOuDate } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { choixPortefeuille, journaliser } from '../../lib/espace';
+import { libelleTrimestre } from '../../lib/trimestre';
 
 const u = Astro.locals.utilisateur;
 const tenant = Astro.locals.tenant;
@@ -23,7 +24,10 @@ const [fiche, tousDocuments, tous] = await Promise.all([
 ]);
 const nomCategorie = (await libellesDe(DB, tenant.id, 'categorie_doc')).lire;
 const choisi = choix.portefeuille?.id ?? null;
-const documents = tousDocuments.filter((d) => choisi === null || d.portefeuille_id === null || d.portefeuille_id === choisi);
+// Les rapports trimestriels ont leur encart, hors du choix de portefeuille : ils valent pour tout le dossier. Du plus récent au plus ancien.
+const trimestriels = tousDocuments.filter((d) => d.trimestre && d.cle_fichier).sort((a, b) => (b.trimestre ?? '').localeCompare(a.trimestre ?? ''));
+const [dernierTrimestriel, ...anciensTrimestriels] = trimestriels;
+const documents = tousDocuments.filter((d) => !d.trimestre && (choisi === null || d.portefeuille_id === null || d.portefeuille_id === choisi));
 const groupes: { titre: string; docs: typeof documents }[] = [
   { titre: 'Tout le dossier', docs: documents.filter((d) => d.portefeuille_id === null) },
   ...tous.map((p) => ({ titre: `${p.libelle}${p.archive ? ' (archivé)' : ''}`, docs: documents.filter((d) => d.portefeuille_id === p.id) })),
@@ -57,7 +61,27 @@ const lignes: [string, string | null][] = fiche
     </section>
 
     <aside class="tb-lateral">
-      <span class="etiquette">Documents</span>
+      <span class="etiquette">Rapport trimestriel</span>
+      {!dernierTrimestriel && <p class="aide">Aucun rapport trimestriel n'est encore disponible.</p>}
+      {dernierTrimestriel && (
+        <p class="rapport-trim">
+          <strong>{libelleTrimestre(dernierTrimestriel.trimestre ?? '')}</strong><br />
+          <span class="sec num">Mis en ligne le {dateCourte((dernierTrimestriel.envoye_le ?? dernierTrimestriel.date).slice(0, 10))}</span><br />
+          <a class="btn" href={`/fichiers/document/${encodeURIComponent(dernierTrimestriel.id)}`}>Télécharger le PDF</a>
+        </p>
+      )}
+      {anciensTrimestriels.length > 0 && (
+        <details>
+          <summary class="aide">Trimestres précédents</summary>
+          <ul class="liste-doc">
+            {anciensTrimestriels.map((d) => (
+              <li><a href={`/fichiers/document/${encodeURIComponent(d.id)}`}>{libelleTrimestre(d.trimestre ?? '')}</a></li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      <span class="etiquette" style="margin-top: var(--espace)">Documents</span>
       {documents.length === 0 && <p class="aide">Aucun document.</p>}
       {groupes.map((g) => (
         <>
@@ -77,5 +101,6 @@ const lignes: [string, string | null][] = fiche
 </Viewer>
 
 <style is:global>
+  .rapport-trim { margin: 0 0 var(--espace-xs); line-height: 1.7; }
   .doc-entite { font-family: var(--mono); font-weight: 400; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); margin: var(--espace) 0 var(--espace-xs); }
 </style>

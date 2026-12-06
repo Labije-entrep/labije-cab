@@ -175,6 +175,8 @@ export interface Document {
   envoye_le: string | null;
   /** Portefeuille visé par le rapport. null = il vaut pour tout le dossier du viewer. */
   portefeuille_id: string | null;
+  /** Trimestre couvert (« 2026-T3 ») pour un rapport trimestriel ; null pour un document ordinaire. */
+  trimestre: string | null;
 }
 
 export interface PageContenu {
@@ -385,7 +387,7 @@ export async function mouvementsDuViewer(db: Base, viewerId: string): Promise<Mo
 export async function documentsDuViewer(db: Base, viewerId: string): Promise<Document[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, viewer_id, titre, categorie, date, cle_fichier, envoye_le, portefeuille_id
+      `SELECT id, viewer_id, titre, categorie, date, cle_fichier, envoye_le, portefeuille_id, trimestre
          FROM document
         WHERE viewer_id = ?
         ORDER BY date DESC, id DESC`,
