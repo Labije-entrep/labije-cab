@@ -1,0 +1,53 @@
+// Rapport trimestriel : le trimestre qu'un document couvre, au format « AAAA-Tn » (2026-T3). Fonctions pures.
+
+const FORME = /^(\d{4})-T([1-4])$/;
+const ORDINAUX = ['1er', '2ᵉ', '3ᵉ', '4ᵉ'];
+
+/** La clé « AAAA-Tn », ou null si l'année (2000 à 2100) ou le trimestre (1 à 4) ne conviennent pas. */
+export function cleTrimestre(annee: unknown, trimestre: unknown): string | null {
+  const a = Number(annee);
+  const t = Number(trimestre);
+  if (!Number.isInteger(a) || a < 2000 || a > 2100 || !Number.isInteger(t) || t < 1 || t > 4) return null;
+  return `${a}-T${t}`;
+}
+
+export function lireTrimestre(cle: string | null | undefined): { annee: number; trimestre: number } | null {
+  const m = FORME.exec(cle ?? '');
+  return m ? { annee: Number(m[1]), trimestre: Number(m[2]) } : null;
+}
+
+/** « 2026-T3 » -> « 3ᵉ trimestre 2026 ». Une valeur illisible est rendue telle quelle. */
+export function libelleTrimestre(cle: string): string {
+  const l = lireTrimestre(cle);
+  return l ? `${ORDINAUX[l.trimestre - 1]} trimestre ${l.annee}` : cle;
+}
+
+/** Le dernier jour du trimestre : « 2026-T3 » -> « 2026-09-30 ». Sert de date au document, donc au tri. */
+export function finTrimestre(cle: string): string | null {
+  const l = lireTrimestre(cle);
+  if (!l) return null;
+  const mois = l.trimestre * 3;
+  const jour = new Date(Date.UTC(l.annee, mois, 0)).getUTCDate();
+  return `${l.annee}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+}
+
+/** Le trimestre de cette date (UTC). */
+export function trimestreDe(date: Date): string {
+  return `${date.getUTCFullYear()}-T${Math.floor(date.getUTCMonth() / 3) + 1}`;
+}
+
+/** Les trimestres proposés au dépôt : celui de `date` et les `n - 1` précédents, du plus récent au plus ancien. */
+export function trimestresProposes(date: Date, n = 12): string[] {
+  const sortie: string[] = [];
+  let annee = date.getUTCFullYear();
+  let t = Math.floor(date.getUTCMonth() / 3) + 1;
+  for (let i = 0; i < n; i++) {
+    sortie.push(`${annee}-T${t}`);
+    t -= 1;
+    if (t === 0) {
+      t = 4;
+      annee -= 1;
+    }
+  }
+  return sortie;
+}
