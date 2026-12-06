@@ -1,0 +1,19 @@
+---
+import { accueilDuRole, ouvrirSession } from '../../lib/auth';
+import { utilisateurDemo } from '../../lib/demo';
+import { utilisateurParId } from '../../lib/db';
+import { envDe } from '../../lib/mail';
+
+// Mode démo (src/lib/demo.ts). POST uniquement, depuis la page /demo : un aperçu de lien ne connecte personne.
+const env = envDe(Astro.locals);
+const tenant = Astro.locals.tenant;
+const id = utilisateurDemo(env, tenant?.id, Astro.params.profil ?? '');
+if (!tenant || !id) return Astro.rewrite('/404');
+if (Astro.request.method !== 'POST') return Astro.redirect('/demo', 303);
+
+const utilisateur = await utilisateurParId(env.DB, id);
+if (!utilisateur || utilisateur.tenant_id !== tenant.id || !utilisateur.actif) return Astro.rewrite('/404');
+
+await ouvrirSession(env.DB, Astro.cookies, utilisateur);
+return Astro.redirect(accueilDuRole(utilisateur.role), 303);
+---

@@ -1,0 +1,37 @@
+# Essayer la démonstration
+
+*Labije Cab, fiche pratique du pilote. Une page, aucune connaissance technique requise.*
+
+## Ce dont vous avez besoin
+- Un ordinateur avec un navigateur (Chrome, Edge, Firefox ou Safari).
+- **L'adresse de la démonstration** que Labije Software vous a envoyée, par exemple `https://mots-au-hasard.trycloudflare.com/demo`.
+
+## Pour commencer
+1. **Ouvrez l'adresse** dans votre navigateur. Une page « Démonstration » s'affiche avec deux boutons.
+2. Cliquez sur **« Ouvrir : le cabinet »**. Vous arrivez dans l'espace du gestionnaire, déjà connecté : pas de mot de passe, pas de code.
+3. Pour voir ce que voit **un client**, revenez à l'adresse de départ (la même, qui finit par `/demo`) et cliquez sur **« Ouvrir : un client du cabinet »**.
+
+Vous pouvez garder deux onglets ouverts, un par espace. Si une des deux vues vous renvoie à une page de connexion, revenez simplement à l'adresse de départ et recliquez.
+
+## Que faire ?
+Essayez comme si c'était votre cabinet. Les données sont fictives : **vous ne pouvez rien casser**.
+- **Créer un client**, puis remplir sa fiche.
+- **Faire un arrêté** et regarder le tableau de bord d'un client.
+- **Publier une note** et la voir apparaître sur le site.
+- **Modifier votre site** : textes, couleurs, logo.
+
+Les fiches « Créer un client », « Remplir un client » et « Paramétrer mon site » vous guident pas à pas.
+
+## Quand on vous le demandera
+Notez au fil de l'eau :
+- ce que vous **cherchiez** sans le trouver ;
+- les **mots** que vous ne comprenez pas ;
+- ce qui vous a **gêné ou arrêté** ;
+- **ce que vous changeriez en premier**.
+
+Quelques phrases suffisent.
+
+## Bon à savoir
+- Le message « le lien n'a pas pu être envoyé » en créant un client est **normal** : la démonstration n'envoie aucun courriel.
+- Ne partagez pas l'adresse : toute personne qui la connaît peut entrer.
+- Une page blanche ou une erreur à l'ouverture : l'adresse a changé. Demandez la nouvelle.

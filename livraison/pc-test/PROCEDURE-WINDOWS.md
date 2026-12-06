@@ -122,6 +122,14 @@ npx wrangler d1 execute labije-cab --local --command "UPDATE tenant SET domaine 
 
 **Preuve :** le site public s'affiche à distance.
 
+**Plus simple pour un testeur : le mode démo.** Lancez le serveur avec une variable de plus :
+
+```powershell
+npx wrangler dev --port 8787 --var MAIL_DRIVER:console --var DEMO_LOGIN:1
+```
+
+L'adresse `https://mots-au-hasard.trycloudflare.com/demo` affiche alors deux boutons (le cabinet, un client) qui ouvrent directement la session : **plus de cookie ni de console**. Le testeur n'a besoin que de cette adresse (fiche `modops/9-essai-demonstration.md`). Le mode ne fonctionne que sur le cabinet de démonstration et reste fermé (404) sans cette variable, que vous ne devez jamais poser en recette ni en production. **Toute personne qui connaît l'adresse entre** : ne la donnez qu'au testeur et coupez le tunnel après l'essai.
+
 **Pour se connecter à distance.** Le mode « console » des courriels est refusé hors `localhost` (volontaire). Deux solutions :
 - **Session de test** : lancez le script de la section 5 sur le PC, puis donnez le cookie à la personne **par un canal privé** (elle le colle dans la console de son navigateur). Pratique pour vous, peu pour un téléphone.
 - **Vrais courriels** : si vous avez un compte Scaleway (domaine d'envoi vérifié), créez à la racine du projet un fichier texte nommé `.dev.vars` contenant :
