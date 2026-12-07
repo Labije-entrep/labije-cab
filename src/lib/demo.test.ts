@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codeDemoValide, demoOuverte, utilisateurDemo } from './demo.ts';
+import { accesDemoAutorise, codeDemoValide, demoOuverte, utilisateurDemo } from './demo.ts';
 
 test('le mode démo est fermé sans la variable DEMO_LOGIN', () => {
   assert.equal(demoOuverte({}, 'tnt_demo'), false);
@@ -35,4 +35,20 @@ test('code d’accès : libre sans DEMO_CODE, exigé sinon', () => {
   assert.equal(codeDemoValide(env, 'abcd-efg'), false);
   assert.equal(codeDemoValide(env, ''), false);
   assert.equal(codeDemoValide(env, null), false);
+});
+
+test('verrou : sans effet hors d’une démo avec code', () => {
+  assert.equal(accesDemoAutorise({}, null), true);
+  assert.equal(accesDemoAutorise({ DEMO_LOGIN: '1' }, null), true);
+  assert.equal(accesDemoAutorise({ DEMO_CODE: 'abcd' }, null), true);
+});
+
+test('verrou : exige l’identifiant « demo » et le code', () => {
+  const env = { DEMO_LOGIN: '1', DEMO_CODE: 'abcd-efgh' };
+  const basic = (v: string) => `Basic ${btoa(v)}`;
+  assert.equal(accesDemoAutorise(env, basic('demo:abcd-efgh')), true);
+  assert.equal(accesDemoAutorise(env, basic('Demo:ABCD-EFGH')), true);
+  for (const refus of [null, '', 'Bearer x', 'Basic ***', 'Basic a', basic('demo:faux'), basic('autre:abcd-efgh'), basic('abcd-efgh'), basic('demo:')]) {
+    assert.equal(accesDemoAutorise(env, refus), false, String(refus));
+  }
 });
