@@ -10,3 +10,5 @@ wrangler.cron.recette.toml
 # Configurations de production : elles portent des identifiants (database_id), jamais dans le dépôt. Copier wrangler.toml et wrangler.cron.toml.
 wrangler.prod.toml
 wrangler.cron.prod.toml
+# Démo en ligne : elle porte un identifiant (database_id), jamais dans le dépôt.
+wrangler.demo.toml

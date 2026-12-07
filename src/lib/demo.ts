@@ -35,6 +35,17 @@ export function demoOuverte(env: { DEMO_LOGIN?: string }, tenantId: string | nul
   return env.DEMO_LOGIN === '1' && tenantId === DEMO_TENANT;
 }
 
+/**
+ * Le code d'accès saisi convient-il ? Sans DEMO_CODE (essai en local), aucun code n'est demandé. Sur une démo en ligne, dont l'adresse est
+ * publique en permanence, DEMO_CODE est un secret du Worker. Espaces et casse sont ignorés : le testeur le recopie à la main.
+ */
+export function codeDemoValide(env: { DEMO_CODE?: string }, saisi: unknown): boolean {
+  const attendu = normaliser(env.DEMO_CODE);
+  return attendu === '' || normaliser(saisi) === attendu;
+}
+
+const normaliser = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, '').toLowerCase() : '');
+
 /** L'identifiant d'utilisateur du profil demandé, ou null s'il n'existe pas ou si le mode est fermé. */
 export function utilisateurDemo(env: { DEMO_LOGIN?: string }, tenantId: string | null | undefined, cle: string): string | null {
   if (!demoOuverte(env, tenantId)) return null;

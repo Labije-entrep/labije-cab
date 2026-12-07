@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { demoOuverte, utilisateurDemo } from './demo.ts';
+import { codeDemoValide, demoOuverte, utilisateurDemo } from './demo.ts';
 
 test('le mode démo est fermé sans la variable DEMO_LOGIN', () => {
   assert.equal(demoOuverte({}, 'tnt_demo'), false);
@@ -24,4 +24,15 @@ test('le mode démo ouvre le cabinet et le client, rien d’autre', () => {
   assert.equal(utilisateurDemo(env, 'tnt_demo', 'usr_editeur'), null);
   assert.equal(utilisateurDemo({}, 'tnt_demo', 'cabinet'), null);
   assert.equal(utilisateurDemo(env, 'tnt_autre', 'cabinet'), null);
+});
+
+test('code d’accès : libre sans DEMO_CODE, exigé sinon', () => {
+  assert.equal(codeDemoValide({}, undefined), true);
+  assert.equal(codeDemoValide({ DEMO_CODE: '' }, 'x'), true);
+  const env = { DEMO_CODE: 'abcd-efgh' };
+  assert.equal(codeDemoValide(env, 'abcd-efgh'), true);
+  assert.equal(codeDemoValide(env, ' ABCD-EFGH '), true);
+  assert.equal(codeDemoValide(env, 'abcd-efg'), false);
+  assert.equal(codeDemoValide(env, ''), false);
+  assert.equal(codeDemoValide(env, null), false);
 });
