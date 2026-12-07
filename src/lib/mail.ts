@@ -15,6 +15,8 @@ export interface Env {
   MAIL_FROM?: string;
   /** « 1 » : ouvre les adresses /demo (src/lib/demo.ts), sur le cabinet de démonstration seulement. Jamais posée en production ni en recette. */
   DEMO_LOGIN?: string;
+  /** Code demandé sur /demo (secret), pour une démo en ligne. Absent : aucun code. */
+  DEMO_CODE?: string;
   /** Cours de marché (lot 06) : clé du fournisseur (secret), adresse de l'API et budget quotidien, si autres que ceux par défaut. */
   COURS_API_KEY?: string;
   COURS_API_URL?: string;

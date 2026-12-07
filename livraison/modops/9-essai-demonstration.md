@@ -4,14 +4,14 @@
 
 ## Ce dont vous avez besoin
 - Un ordinateur avec un navigateur (Chrome, Edge, Firefox ou Safari).
-- **L'adresse de la démonstration** que Labije Software vous a envoyée, par exemple `https://mots-au-hasard.trycloudflare.com/demo`.
+- **L'adresse de la démonstration** (elle finit par `/demo`) et, le cas échéant, **le code d'accès**, que Labije Software vous a envoyés.
 
 ## Pour commencer
-1. **Ouvrez l'adresse** dans votre navigateur. Une page « Démonstration » s'affiche avec deux boutons.
+1. **Ouvrez l'adresse** dans votre navigateur. Une page « Démonstration » s'affiche avec deux boutons. Si un **code d'accès** est demandé, tapez celui que vous avez reçu.
 2. Cliquez sur **« Ouvrir : le cabinet »**. Vous arrivez dans l'espace du gestionnaire, déjà connecté : pas de mot de passe, pas de code.
 3. Pour voir ce que voit **un client**, revenez à l'adresse de départ (la même, qui finit par `/demo`) et cliquez sur **« Ouvrir : un client du cabinet »**.
 
-4. Pour voir le **site tel que le voit un visiteur**, ouvrez l'adresse de départ **sans** la fin `/demo` (par exemple `https://mots-au-hasard.trycloudflare.com`), de préférence dans une **fenêtre privée** pour ne pas être reconnu comme connecté. Vous y trouvez les pages Approche, Parcours, Notes et Contact : ce sont celles que vous modifiez depuis l'espace du cabinet.
+4. Pour voir le **site tel que le voit un visiteur**, ouvrez l'adresse de départ **sans** la fin `/demo` (la même adresse, jusqu'au dernier `/` non compris), de préférence dans une **fenêtre privée** pour ne pas être reconnu comme connecté. Vous y trouvez les pages Approche, Parcours, Notes et Contact : ce sont celles que vous modifiez depuis l'espace du cabinet.
 
 Vous pouvez garder plusieurs onglets ouverts, un par espace et un pour le site. Si une des deux vues vous renvoie à une page de connexion, revenez simplement à l'adresse de départ et recliquez.
 
@@ -35,5 +35,7 @@ Quelques phrases suffisent.
 
 ## Bon à savoir
 - Le message « le lien n'a pas pu être envoyé » en créant un client est **normal** : la démonstration n'envoie aucun courriel.
-- Ne partagez pas l'adresse : toute personne qui la connaît peut entrer.
-- Une page blanche ou une erreur à l'ouverture : l'adresse a changé. Demandez la nouvelle.
+- Ne partagez ni l'adresse ni le code.
+- **N'y saisissez aucun vrai client** : c'est une démonstration.
+- Dans la démonstration **en ligne**, les fichiers (PDF, logos) ne s'enregistrent pas : un message vous le dit, c'est normal.
+- Une page blanche ou une erreur à l'ouverture : demandez à Labije Software si l'adresse a changé.
