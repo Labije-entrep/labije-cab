@@ -4,10 +4,10 @@
 
 ## Ce dont vous avez besoin
 - Un ordinateur avec un navigateur (Chrome, Edge, Firefox ou Safari).
-- **L'adresse de la démonstration** (elle finit par `/demo`) et, le cas échéant, **le code d'accès**, que Labije Software vous a envoyés.
+- **L'adresse de la démonstration** (elle finit par `/demo`) et, pour la démonstration en ligne, **l'identifiant et le code d'accès**, que Labije Software vous a envoyés.
 
 ## Pour commencer
-1. **Ouvrez l'adresse** dans votre navigateur. Une page « Démonstration » s'affiche avec deux boutons. Si un **code d'accès** est demandé, tapez celui que vous avez reçu.
+1. **Ouvrez l'adresse** dans votre navigateur. Une page « Démonstration » s'affiche avec deux boutons. Avant elle, votre navigateur peut ouvrir une petite fenêtre de connexion : tapez l'identifiant et le code reçus (une fois par session du navigateur).
 2. Cliquez sur **« Ouvrir : le cabinet »**. Vous arrivez dans l'espace du gestionnaire, déjà connecté : pas de mot de passe, pas de code.
 3. Pour voir ce que voit **un client**, revenez à l'adresse de départ (la même, qui finit par `/demo`) et cliquez sur **« Ouvrir : un client du cabinet »**.
 

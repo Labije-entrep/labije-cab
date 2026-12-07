@@ -1,6 +1,6 @@
 ---
 import { accueilDuRole, ouvrirSession } from '../../lib/auth';
-import { codeDemoValide, utilisateurDemo } from '../../lib/demo';
+import { utilisateurDemo } from '../../lib/demo';
 import { utilisateurParId } from '../../lib/db';
 import { envDe } from '../../lib/mail';
 
@@ -10,11 +10,6 @@ const tenant = Astro.locals.tenant;
 const id = utilisateurDemo(env, tenant?.id, Astro.params.profil ?? '');
 if (!tenant || !id) return Astro.rewrite('/404');
 if (Astro.request.method !== 'POST') return Astro.redirect('/demo', 303);
-
-if (env.DEMO_CODE) {
-  const saisi = (await Astro.request.formData().catch(() => null))?.get('code');
-  if (!codeDemoValide(env, saisi)) return Astro.redirect('/demo?erreur=code', 303);
-}
 
 const utilisateur = await utilisateurParId(env.DB, id);
 if (!utilisateur || utilisateur.tenant_id !== tenant.id || !utilisateur.actif) return Astro.rewrite('/404');

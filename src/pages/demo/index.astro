@@ -6,21 +6,12 @@ import { envDe } from '../../lib/mail';
 // Mode démo (src/lib/demo.ts) : fermé, cette page n'existe pas.
 const env = envDe(Astro.locals);
 if (!demoOuverte(env, Astro.locals.tenant?.id)) return Astro.rewrite('/404');
-const avecCode = Boolean(env.DEMO_CODE);
-const refus = Astro.url.searchParams.get('erreur') === 'code';
 ---
 
 <Connexion titre="Démonstration">
   <h1>Démonstration</h1>
   <p>Choisissez ce que vous voulez essayer. Les données sont fictives : vous pouvez tout modifier, tout tester. N'y saisissez aucun vrai client.</p>
-  {refus && <p class="info alerte" role="alert">Code d'accès incorrect.</p>}
   <form method="post" action={`/demo/${PROFILS_DEMO[0].cle}`}>
-    {avecCode && (
-      <div class="groupe">
-        <label class="etiquette" for="code">Code d'accès</label>
-        <input class="champ" id="code" name="code" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false" />
-      </div>
-    )}
     {PROFILS_DEMO.map((p) => (
       <>
         <p><strong>{p.libelle}</strong><br />{p.description}</p>

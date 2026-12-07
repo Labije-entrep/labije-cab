@@ -2,6 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { tenantParHote, type Role, type Tenant, type Utilisateur } from './lib/db';
 import { dossierFerme, sessionCourante } from './lib/auth';
 import { envDe } from './lib/mail';
+import { accesDemoAutorise } from './lib/demo';
 import { appartient } from './lib/cloisonnement';
 import { COMPTES_EDITEUR, EXPORT_ESSAI_ECHU, GESTION_LIT, REGLAGES, aLeRole } from './lib/roles';
 import { sortieDuCabinet, type GenreSortie } from './lib/essai';
@@ -117,6 +118,18 @@ function sous(chemin: string, prefixe: string): boolean {
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const chemin = context.url.pathname;
+  // Démo en ligne (src/lib/demo.ts) : rien ne s'affiche sans le code, avant toute lecture de la base. Sans effet ailleurs.
+  if (!accesDemoAutorise(envDe(context.locals), context.request.headers.get('authorization'))) {
+    return new Response('Accès réservé.', {
+      status: 401,
+      headers: {
+        'WWW-Authenticate': 'Basic realm="Demonstration Labije Cab", charset="UTF-8"',
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'private, no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  }
   const { DB } = envDe(context.locals);
 
   const tenant = await tenantParHote(DB, context.url.host);

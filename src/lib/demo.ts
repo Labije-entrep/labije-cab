@@ -35,9 +35,30 @@ export function demoOuverte(env: { DEMO_LOGIN?: string }, tenantId: string | nul
   return env.DEMO_LOGIN === '1' && tenantId === DEMO_TENANT;
 }
 
+/** L'identifiant demandé par la fenêtre du navigateur ; le mot de passe est DEMO_CODE. */
+export const DEMO_IDENTIFIANT = 'demo';
+
 /**
- * Le code d'accès saisi convient-il ? Sans DEMO_CODE (essai en local), aucun code n'est demandé. Sur une démo en ligne, dont l'adresse est
- * publique en permanence, DEMO_CODE est un secret du Worker. Espaces et casse sont ignorés : le testeur le recopie à la main.
+ * Le verrou d'une démo en ligne : avec DEMO_LOGIN=1 ET DEMO_CODE, TOUTES les pages (site visiteur compris) exigent l'authentification HTTP
+ * « Basic » (identifiant « demo », mot de passe = le code). Sans ces deux variables (production, recette, essai local), aucun effet.
+ * `entete` est l'en-tête Authorization de la requête.
+ */
+export function accesDemoAutorise(env: { DEMO_LOGIN?: string; DEMO_CODE?: string }, entete: string | null): boolean {
+  if (env.DEMO_LOGIN !== '1' || !env.DEMO_CODE) return true;
+  const m = /^Basic\s+([A-Za-z0-9+/=]+)$/i.exec(entete ?? '');
+  if (!m) return false;
+  let clair: string;
+  try {
+    clair = atob(m[1]);
+  } catch {
+    return false;
+  }
+  const i = clair.indexOf(':');
+  return i >= 0 && clair.slice(0, i).trim().toLowerCase() === DEMO_IDENTIFIANT && codeDemoValide(env, clair.slice(i + 1));
+}
+
+/**
+ * Le code d'accès saisi convient-il ? Espaces et casse sont ignorés : le testeur le recopie à la main. Sans DEMO_CODE, tout convient.
  */
 export function codeDemoValide(env: { DEMO_CODE?: string }, saisi: unknown): boolean {
   const attendu = normaliser(env.DEMO_CODE);
