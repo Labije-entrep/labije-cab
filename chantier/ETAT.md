@@ -423,3 +423,13 @@ des blocs `:root[data-cabinet-theme]`.
 
 - **Vérifié** : `npm test` (305), `npm run check` (0 erreur), `npm run build`, migration `0022` sur une base locale déjà remplie, écrans à 1440 et 375 px. **Non vérifié** : envoi réel d’e-mail, rôles `collaborateur` et `lecture` à l’écran, ouverture des exports dans un tableur.
 - **Poids** : `dist/_worker.js` ≈ 1896 Ko (`du -sk`).
+
+## Recette gérant, lot 4 : fiche client, données de suivi, « Mon site » (08/12/2026)
+
+- Fiche client en quatre onglets (Synthèse, Patrimoine, Mouvements, Documents), sans fonction retirée ; type d’enveloppe (dixième liste de référence) et classes d’actifs supplémentaires ; un seul statut par mouvement, dont l’avancement se déduit.
+- Données d’aide au suivi (dates des documents, profil et revue, pièce d’identité, vigilance, dettes, liquidités) ; échéances à 30 jours dans « À surveiller ». L’écran n’affirme pas que l’outil assure la conformité.
+- Honoraires prélevés sur les avoirs : saisis et affichés, jamais déduits une seconde fois (les valeurs saisies sont déjà nettes). Leur affichage au client revient au lot suivant.
+- « Mon site » : une section à la fois, brouillon et aperçu avant publication ; barre d’édition des notes ; PDF dans la bibliothèque ; cours de marché dans leur onglet de Réglages ; fichier modèle pour l’import.
+- Migration `0023`, à appliquer au prochain déploiement.
+
+- **Vérifié** : `npm test` (312), `npm run check` (0 erreur), `npm run build`, migration `0023` sur une base locale déjà remplie, écrans à 1440 et 375 px. **Non vérifié** : dépôt réel d’un PDF à l’écran, message sans stockage de fichiers, rôles `collaborateur` et `lecture` à l’écran.

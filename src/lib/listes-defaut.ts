@@ -6,7 +6,7 @@ import type { Base, Requete } from './db';
 
 export type Liste =
   | 'type_contact' | 'metier' | 'etape' | 'type_echange' | 'statut_sujet'
-  | 'categorie_doc' | 'classe_actif' | 'statut_mouvement' | 'type_portefeuille';
+  | 'categorie_doc' | 'classe_actif' | 'statut_mouvement' | 'type_portefeuille' | 'type_enveloppe';
 
 /**
  * [cle, libelle, terminal?, marqueur?] ; l'ordre est celui du tableau, à partir de 1.
@@ -22,6 +22,9 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['immobilier', 'Immobilier'],
     ['private_equity', 'Private equity'],
     ['liquidites', 'Liquidités'],
+    ['fonds_euros', 'Fonds en euros'],
+    ['monetaire', 'Monétaire'],
+    ['classe_autre', 'Autre'],
   ],
   statut_mouvement: [
     ['en_preparation', 'En préparation'],
@@ -80,6 +83,16 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['juridique', 'Juridique'],
     ['fiscal', 'Fiscal'],
     ['autre', 'Autre'],
+  ],
+  type_enveloppe: [
+    ['assurance_vie', 'Assurance-vie'],
+    ['pea', 'PEA'],
+    ['compte_titres', 'Compte-titres'],
+    ['capitalisation', 'Contrat de capitalisation'],
+    ['per', 'PER'],
+    ['livrets', 'Livrets et comptes'],
+    ['immobilier_direct', 'Immobilier en direct'],
+    ['enveloppe_autre', 'Autre'],
   ],
   type_portefeuille: [
     ['personne', 'Personne physique', null, 'defaut'],

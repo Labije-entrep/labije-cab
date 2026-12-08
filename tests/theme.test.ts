@@ -27,7 +27,7 @@ test('contrastes : texte à 4,5:1 au moins, graphiques à 3:1, dans les deux th�
     }
     assert.ok(contraste(lire('sur-accent'), lire('accent')) >= 4.5, `${t.id} bouton plein`);
     assert.ok(contraste(lire('sur-appel'), lire('appel')) >= 4.5, `${t.id} bouton mis en avant`);
-    for (const jeton of ['serie-1', 'serie-2', 'serie-3', 'serie-4', 'serie-5', 'courbe-valeur', 'courbe-versements']) {
+    for (const jeton of ['serie-1', 'serie-2', 'serie-3', 'serie-4', 'serie-5', 'serie-6', 'serie-7', 'serie-8', 'courbe-valeur', 'courbe-versements']) {
       assert.ok(contraste(lire(jeton), t.fond) >= 3, `${t.id} --${jeton}`);
     }
   }

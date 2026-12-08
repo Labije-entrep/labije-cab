@@ -1,0 +1,33 @@
+---
+// L'aperçu d'une page du site avec son brouillon, rendu par les mêmes composants que le site public. Sous /gestionnaire :
+// seul le personnel du cabinet le voit.
+export const prerender = false;
+import Accueil from '../../../../components/pub/Accueil.astro';
+import Approche from '../../../../components/pub/Approche.astro';
+import Parcours from '../../../../components/pub/Parcours.astro';
+import Contact from '../../../../components/pub/Contact.astro';
+import Notes from '../../../../components/pub/Notes.astro';
+import Mentions from '../../../../components/pub/Mentions.astro';
+import { envDe } from '../../../../lib/mail';
+import { notesPubliees } from '../../../../lib/db';
+import { brouillonDe, chaine, chargerPage, modeleParCle, type PageLue } from '../../../../lib/site';
+
+const { DB } = envDe(Astro.locals);
+const tenant = Astro.locals.tenant!;
+const modele = modeleParCle(Astro.params.cle ?? '');
+if (!modele) return Astro.redirect('/gestionnaire/contenus');
+
+const brouillon = await brouillonDe(DB, tenant.id, modele.cle);
+const page: PageLue = brouillon
+  ? { c: brouillon.contenu, titre: brouillon.titre, description: chaine(brouillon.contenu.description), maj_le: null }
+  : await chargerPage(DB, tenant.id, modele.cle);
+const notes = modele.cle === 'notes' ? await notesPubliees(DB, tenant.id) : [];
+const etat = { page, vals: { nom: '', email: '', telephone: '', objet: '', message: '' }, erreurs: {}, general: '', envoye: false, redirection: null };
+Astro.locals.apercu = { retour: `/gestionnaire/contenus/${modele.cle}`, brouillon: !!brouillon };
+---
+{modele.cle === 'accueil' && <Accueil langue="fr" page={page} />}
+{modele.cle === 'approche' && <Approche langue="fr" page={page} />}
+{modele.cle === 'parcours' && <Parcours langue="fr" page={page} />}
+{modele.cle === 'contact' && <Contact langue="fr" etat={etat} />}
+{modele.cle === 'notes' && <Notes langue="fr" page={page} notes={notes} />}
+{modele.cle === 'mentions' && <Mentions langue="fr" page={page} />}

@@ -87,10 +87,10 @@ if (Astro.request.method === 'POST') {
     onglet = 'identite';
     r = await enregistrerPersonnalisation(db, tenant.id, f);
   } else if (action === 'symboles') {
-    onglet = 'identite';
+    onglet = 'cours';
     r = await enregistrerSymboles(db, tenant.id, f);
   } else if (action === 'symboles_defaut') {
-    onglet = 'identite';
+    onglet = 'cours';
     await symbolesParDefaut(db, tenant.id);
   } else if (action === 'mentions') {
     onglet = 'mentions';
@@ -158,7 +158,7 @@ const membres = onglet === 'membres' ? await membresAdmin(db, tenant.id) : [];
 const identite = onglet === 'identite' ? await identiteDe(db, tenant.id) : { nom_affiche: '', theme: '' };
 const perso = onglet === 'identite' ? await personnalisationDe(db, tenant.id) : { accent: null, police: 'classique', taille: 'standard', forme: 'anguleux' };
 const logo = onglet === 'identite' ? await urlLogoCabinet(db, tenant.id) : null;
-const symboles = onglet === 'identite' ? await symbolesReglage(db, tenant.id) : { symboles: [], personnalise: false };
+const symboles = onglet === 'cours' ? await symbolesReglage(db, tenant.id) : { symboles: [], personnalise: false };
 const mentions = onglet === 'mentions' ? await mentionsDe(db, tenant.id) : {};
 const comptes = onglet === 'acces' ? await accesDuCabinet(db, tenant.id) : [];
 const nbAcces = onglet === 'acces' ? await compterAcces(db, tenant.id) : { actifs: 0, facturables: 0 };
@@ -457,7 +457,7 @@ const themeActuel = identiteThemeValide;
             <label class="etiquette" for="accent-hex">Code #RRGGBB</label>
             <input class="champ" id="accent-hex" name="accent" value={v('accent', perso.accent ?? '')} maxlength="7" placeholder="vide : celle du thème" pattern="#[0-9a-fA-F]{6}" style="max-width: 10rem" />
           </div>
-          <p class="aide">Vide : la couleur d’accent du thème. Le serveur mesure le contraste avec le fond du thème « {THEMES.find((t) => t.id === identiteThemeValide)?.libelle} » et avec le texte des boutons pleins (4,5:1 pour du texte, 3:1 pour un élément graphique) et refuse une couleur illisible. Si le client final choisit son propre thème, ce thème passe avant l’accent du cabinet.</p>
+          <p class="aide">Vide : la couleur d’accent du thème. Le serveur mesure le contraste avec le fond du thème « {THEMES.find((t) => t.id === identiteThemeValide)?.libelle} » et avec le texte des boutons pleins (4,5:1 pour du texte, 3:1 pour un élément graphique) et refuse une couleur illisible.</p>
         </fieldset>
         <fieldset class="themes">
           <legend class="etiquette">Police</legend>
@@ -529,7 +529,11 @@ const themeActuel = identiteThemeValide;
         </form>
       )}
 
-      <hr class="filet" />
+    </>
+  )}
+
+  {onglet === 'cours' && (
+    <>
       <span class="etiquette">Symboles de marché suivis</span>
       <p class="aide">
         Les cours de la vue Actus sont récupérés côté serveur, un appel par symbole et par jour ({SYMBOLES_MAX} symboles au plus). Le forfait gratuit du fournisseur autorise 25 appels par jour pour tous les cabinets réunis : au-delà, les derniers symboles ne sont pas mis à jour.

@@ -27,12 +27,13 @@ Le code du dépôt, tel quel. Rien n'est réécrit pour être testable.
 | `essai.test.ts` | 4. J+38, J+45, J+68, J+75 ; rejeu sans doublon. |
 | `modules.test.ts` | 5. Table de vérité statut × drapeaux, et ce que les drapeaux ferment. |
 | `performance.test.ts` | 6. Chaînage, consolidation décalée, versements vides. |
-| `marqueurs.test.ts` | 7. Renommage des clés des neuf listes : indicateurs, kanban, parcours identiques. |
+| `marqueurs.test.ts` | 7. Renommage des clés des dix listes : indicateurs, kanban, parcours identiques. |
 | `signature.test.ts` | 8. La signature du contrat (essai → actif, début de service, DPA exigé, refusée hors essai et deux fois), la chaîne cabinet → contrat → production → signature → traitement quotidien → bon avec ses quatre identifiants, le bon d'installation (un seul, sans remise, aucun à frais nuls). |
 | `contenus.test.ts` | 9. Les paragraphes des contenus du site : `\r\n` normalisé à l'enregistrement, lecture tolérante des lignes déjà en base. |
 | `environnement.test.ts` | 10. Le courriel sur `*.localhost`, refusé partout ailleurs ; le jeu de démonstration (cours fictifs, second cabinet complet). |
 | `fiabilite.test.ts` | 11. Recette du gérant : arrêté confirmé à l'identique, valeurs désactivées conservées, titres requis, confirmations de suppression, dates futures, création de l'espace client, accès du client, échanges et tâches. |
 | `journee.test.ts` | 12. La page « Aujourd'hui » (tâches avec ou sans contact, cloisonnement), une personne = une fiche (création, migration 0022), première étape d'un prospect, potentiel, exports lisibles. |
+| `fiche-client.test.ts` | 13. Dates de suivi et échéances, honoraires, statut unique d’un mouvement, type d’enveloppe, publication par section avec brouillon, PDF de la bibliothèque, modèle d’import. |
 
 Les trois tests purs d'origine (`src/lib/*.test.ts`) sont lancés avec les autres.
 

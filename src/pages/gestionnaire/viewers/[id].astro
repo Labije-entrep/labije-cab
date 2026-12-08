@@ -4,11 +4,11 @@ import Gestion from '../../../layouts/Gestion.astro';
 import Champ from '../../../components/gestion/Champ.astro';
 import Cellule from '../../../components/gestion/Cellule.astro';
 import PremierArrete from '../../../components/gestion/PremierArrete.astro';
-import { signeBp, teinte } from '../../../lib/espace';
+import { indicateurs, pointsConsolides, signeBp, teinte } from '../../../lib/espace';
 import {
   contexte, viewerDuTenant, traiter, optionsDe, texte, ecartAllocation, formEuros, formBp, type Erreurs,
   type Apercu, lireDate, pointAu, pointPrecedent,
-  divergencePointEnveloppes, perfParPoint, perfForte, ACTIONS_ACCES, gererAccesViewer,
+  divergencePointEnveloppes, perfParPoint, perfForte, ACTIONS_ACCES, gererAccesViewer, honorairesDuViewer,
 } from '../../../lib/gestion';
 import {
   ficheDuViewer, enveloppesDuViewer, lignesDesEnveloppes, ciblesDuViewer, pointsDuViewer, mouvementsDuViewer, portefeuillesDuViewer,
@@ -34,6 +34,10 @@ const ficheRelation = Astro.locals.modules?.pilotage !== false ? await contactDu
 const CLASSES = await optionsDe(db, tenant.id, 'classe_actif');
 const STATUTS = await optionsDe(db, tenant.id, 'statut_mouvement');
 const TYPES_PF = await optionsDe(db, tenant.id, 'type_portefeuille');
+const TYPES_ENV = await optionsDe(db, tenant.id, 'type_enveloppe');
+const nomTypeEnv = (await libellesDe(db, tenant.id, 'type_enveloppe')).lire;
+const typesEnvAvec = (t: string): [string, string][] =>
+  t && !TYPES_ENV.some(([k]) => k === t) ? [...TYPES_ENV, [t, `${nomTypeEnv(t)} (désactivé)`]] : TYPES_ENV;
 const nomClasse = (await libellesDe(db, tenant.id, 'classe_actif')).lire;
 const nomStatut = (await libellesDe(db, tenant.id, 'statut_mouvement')).lire;
 // Une classe désactivée reste lisible sur les lignes existantes (et conservée à l'enregistrement) : on l'ajoute au choix de cette ligne.
@@ -44,11 +48,15 @@ const nomType = (await libellesDe(db, tenant.id, 'type_portefeuille')).lire;
 const nomCategorie = (await libellesDe(db, tenant.id, 'categorie_doc')).lire;
 const typesAvec = (t: string): [string, string][] => (t && !TYPES_PF.some(([k]) => k === t) ? [...TYPES_PF, [t, `${nomType(t)} (désactivé)`]] : TYPES_PF);
 
-const ONGLETS: [string, string][] = [
-  ['arrete', 'Nouvel arrêté'], ['fiche', 'Fiche'], ['portefeuilles', 'Portefeuilles'], ['enveloppes', 'Enveloppes'], ['lignes', 'Lignes'],
-  ['cibles', 'Allocation cible'], ['historique', 'Historique'], ['mouvements', 'Mouvements'], ['rapports', 'Rapports'],
+// Quatre rubriques, chacune avec ses vues. Les noms de vue (paramètre `onglet`) servent aux liens venus d'ailleurs.
+const RUBRIQUES: [string, [string, string][]][] = [
+  ['Synthèse', [['synthese', 'Vue d’ensemble'], ['fiche', 'Profil et suivi']]],
+  ['Patrimoine', [['arrete', 'Nouvel arrêté'], ['enveloppes', 'Enveloppes'], ['lignes', 'Lignes'], ['cibles', 'Allocation cible'], ['historique', 'Historique'], ['portefeuilles', 'Portefeuilles']]],
+  ['Mouvements', [['mouvements', 'Mouvements'], ['honoraires', 'Honoraires']]],
+  ['Documents', [['rapports', 'Rapports et documents']]],
 ];
-let onglet = Astro.url.searchParams.get('onglet') ?? 'fiche';
+const ONGLETS = RUBRIQUES.flatMap(([, vues]) => vues);
+let onglet = Astro.url.searchParams.get('onglet') ?? 'synthese';
 let erreurs: Erreurs = {};
 let valeurs: Record<string, string> = {};
 let apercu: Apercu | undefined;
@@ -74,7 +82,8 @@ if (Astro.request.method === 'POST') {
   erreurs = r.erreurs;
   apercu = r.apercu;
 }
-if (!ONGLETS.some(([k]) => k === onglet)) onglet = 'fiche';
+if (!ONGLETS.some(([k]) => k === onglet)) onglet = 'synthese';
+const rubrique = RUBRIQUES.find(([, vues]) => vues.some(([k]) => k === onglet))!;
 
 const v = (k: string, d: string | number | null | undefined = ''): string => valeurs[k] ?? (d == null ? '' : String(d));
 const signe = (bp: number) => (bp > 0 ? `+${pourcent(bp)}` : pourcent(bp));
@@ -98,7 +107,7 @@ const lignes = ['lignes', 'cibles', 'arrete'].includes(onglet)
   : [];
 const cibles = onglet === 'cibles' ? await ciblesDuViewer(db, tenant.id, viewer.id, pf?.id, true) : [];
 const points = onglet === 'historique' ? (await pointsDuViewer(db, tenant.id, viewer.id, pf?.id, true)).reverse() : [];
-const documents = onglet === 'rapports' ? await documentsDuViewer(db, viewer.id) : [];
+const documents = onglet === 'rapports' || onglet === 'synthese' ? await documentsDuViewer(db, viewer.id) : [];
 const CATEGORIES_DOC = onglet === 'rapports' ? await optionsDe(db, tenant.id, 'categorie_doc') : [];
 // Retour des routes de dépôt : codes fixes, jamais du texte tiré de l'adresse.
 const MSG_RAPPORTS: Record<string, string> = {
@@ -129,7 +138,7 @@ const valeurAffichee = apercu ? formEuros(apercu.valeurCents) : v('valeur', vale
 const valeurInit = apercu?.suit ? formEuros(apercu.valeurCents) : v('valeur_init', valeurProposee);
 // Deux saisies distinctes : le point d'historique (onglet Historique) et l'état actuel des enveloppes. On les compare, par
 // portefeuille actif, pour avertir sans jamais les fusionner.
-const ONGLETS_ALERTE = ['fiche', 'arrete', 'historique', 'enveloppes', 'lignes'];
+const ONGLETS_ALERTE = ['synthese', 'arrete', 'historique', 'enveloppes', 'lignes'];
 const divergences: { pf: string; libelle: string; d: NonNullable<ReturnType<typeof divergencePointEnveloppes>> }[] = [];
 let sansEnveloppe = false;
 if (ONGLETS_ALERTE.includes(onglet)) {
@@ -163,6 +172,23 @@ const estimation = await db
   .bind(tenant.id, viewer.id)
   .first<{ avoirs_cents: number }>();
 const rowsCibles = [...cibles, null, null];
+const honoraires = onglet === 'honoraires' || onglet === 'synthese' ? await honorairesDuViewer(db, viewer.id) : [];
+const honorairesAnnee = honoraires.filter((h) => h.date.startsWith(aujourdhui.slice(0, 4))).reduce((s, h) => s + h.montant_cents, 0);
+// La vue d'ensemble : les portefeuilles actifs, consolidés comme dans l'espace client.
+let synthese = null;
+if (onglet === 'synthese') {
+  const envs = await enveloppesDuViewer(db, tenant.id, viewer.id);
+  const ind = indicateurs(pointsConsolides(await pointsDuViewer(db, tenant.id, viewer.id)), envs, await lignesDesEnveloppes(db, envs.map((e) => e.id)));
+  synthese = {
+    fiche: await ficheDuViewer(db, tenant.id, viewer.id),
+    ind,
+    arrete: envs.map((e) => e.arrete_le).sort().pop() ?? null,
+    enCours: (await mouvementsDuViewer(db, viewer.id)).filter((m) => m.en_cours),
+    trimestriel: documents.filter((d) => d.trimestre).map((d) => d.trimestre!).sort().pop() ?? null,
+  };
+}
+const jour = (d: string | null | undefined) => (d ? dateCourte(d) : 'Non renseigné');
+const somme = (c: number | null | undefined) => (c == null ? 'Non renseigné' : euros(c));
 let compteur = 0;
 ---
 <Gestion titre={viewer.nom}>
@@ -172,7 +198,7 @@ let compteur = 0;
   {ficheRelation && (
     <nav class="onglets" aria-label="Cette personne">
       <a href={`/gestionnaire/suivi/${encodeURIComponent(ficheRelation)}`}>Relation</a>
-      <a href={base} aria-current="page">Patrimoine</a>
+      <a href={base} aria-current="page">Dossier client</a>
     </nav>
   )}
   {estimation && <p class="aide">Patrimoine estimé : {euros(estimation.avoirs_cents)} (saisi dans le suivi, avant tout arrêté).</p>}
@@ -202,9 +228,14 @@ let compteur = 0;
   {erreurRapport && <p class="info alerte" role="alert">{erreurRapport}</p>}
   {erreurs.general && <p class="info alerte">{erreurs.general}</p>}
 
-  <nav class="onglets" aria-label="Rubriques du patrimoine">
-    {ONGLETS.map(([k, nom]) => <a href={lien(k)} aria-current={onglet === k ? 'page' : undefined}>{nom}</a>)}
+  <nav class="onglets" aria-label="Rubriques du dossier">
+    {RUBRIQUES.map(([titre, vues]) => <a href={lien(vues[0][0])} aria-current={rubrique[0] === titre ? 'page' : undefined}>{titre}</a>)}
   </nav>
+  {rubrique[1].length > 1 && (
+    <nav class="filtres vues" aria-label={`Vues : ${rubrique[0]}`}>
+      {rubrique[1].map(([k, nom]) => <a href={lien(k)} aria-current={onglet === k ? 'true' : undefined}>{nom}</a>)}
+    </nav>
+  )}
 
   {sansEnveloppe && onglet !== 'arrete' && onglet !== 'enveloppes' && actifs.length > 0 && <PremierArrete base={base} pf={pf?.id} />}
   {divergences.map(({ pf: idPf, libelle, d }) => (
@@ -220,6 +251,80 @@ let compteur = 0;
     <nav class="filtres" aria-label="Portefeuille concerné">
       {portefeuilles.map((x) => <a href={`${base}?onglet=${onglet}&pf=${encodeURIComponent(x.id)}`} aria-current={x.id === pf.id ? 'true' : undefined}>{x.libelle}{x.archive ? ' (archivé)' : ''}</a>)}
     </nav>
+  )}
+
+  {onglet === 'synthese' && synthese && (
+    <>
+      <div class="actions">
+        <a class="btn-plein" href={`${base}?onglet=arrete`}>Saisir un arrêté</a>
+        <a class="btn" href={`${base}?onglet=mouvements`}>Ajouter un mouvement</a>
+        <a class="btn" href={`${base}?onglet=rapports`}>Déposer un document</a>
+      </div>
+      <h2>Patrimoine</h2>
+      <dl class="reperes">
+        <div><dt>Valeur suivie</dt><dd class="num">{euros(synthese.ind.totalCents)}</dd></div>
+        <div><dt>Arrêté au</dt><dd>{synthese.arrete ? dateCourte(synthese.arrete) : 'Aucun arrêté'}</dd></div>
+        <div><dt>Performance {synthese.ind.annee ?? 'de l’année'}</dt><dd class={`num ${teinte(synthese.ind.perfBp)}`}>{synthese.ind.perfBp === null ? '—' : signeBp(synthese.ind.perfBp)}</dd></div>
+        <div><dt>Liquidités disponibles</dt><dd class="num">{somme(synthese.fiche?.liquidites_dispo_cents)}</dd></div>
+        <div><dt>Dettes</dt><dd class="num">{somme(synthese.fiche?.dettes_cents)}</dd></div>
+        {synthese.fiche?.dettes_cents != null && <div><dt>Valeur suivie moins dettes</dt><dd class="num">{euros(synthese.ind.totalCents - synthese.fiche.dettes_cents)}</dd></div>}
+        <div><dt>Honoraires prélevés en {aujourdhui.slice(0, 4)}</dt><dd class="num">{euros(honorairesAnnee)}</dd></div>
+      </dl>
+      <h2>Profil et échéances</h2>
+      <dl class="reperes">
+        <div><dt>Profil de risque</dt><dd>{synthese.fiche?.profil_risque ?? 'Non renseigné'}{synthese.fiche?.horizon ? ` · horizon ${synthese.fiche.horizon}` : ''}</dd></div>
+        <div><dt>Objectifs</dt><dd>{synthese.fiche?.objectifs ?? 'Non renseigné'}</dd></div>
+        <div><dt>Profil mis à jour le</dt><dd>{jour(synthese.fiche?.profil_maj_le)}</dd></div>
+        <div><dt>Prochaine revue</dt><dd>{jour(synthese.fiche?.revue_le)}</dd></div>
+        <div><dt>Document d’entrée en relation</dt><dd>{jour(synthese.fiche?.der_le)}</dd></div>
+        <div><dt>Lettre de mission</dt><dd>{jour(synthese.fiche?.lettre_mission_le)}</dd></div>
+        <div><dt>Dernier rapport de conseil</dt><dd>{jour(synthese.fiche?.rapport_conseil_le)}</dd></div>
+        <div><dt>Pièce d’identité valable jusqu’au</dt><dd>{jour(synthese.fiche?.identite_expire_le)}</dd></div>
+        <div><dt>Vigilance anti-blanchiment à revoir le</dt><dd>{jour(synthese.fiche?.vigilance_le)}</dd></div>
+        <div><dt>Prochain rendez-vous</dt><dd>{jour(synthese.fiche?.prochain_point)}</dd></div>
+        <div><dt>Dernier rapport trimestriel déposé</dt><dd>{synthese.trimestriel ? libelleTrimestre(synthese.trimestriel) : 'Aucun'}</dd></div>
+      </dl>
+      <p><a href={`${base}?onglet=fiche`}>Compléter le profil et les échéances</a></p>
+      {synthese.enCours.length > 0 && (
+        <>
+          <h2>Mouvements en cours</h2>
+          <ul>{synthese.enCours.map((m) => <li>{m.libelle} · {nomStatut(m.statut)} · {dateCourte(m.date)}</li>)}</ul>
+        </>
+      )}
+    </>
+  )}
+
+  {onglet === 'honoraires' && (
+    <>
+      <p class="aide">Les honoraires prélevés sur les avoirs de ce client. Ils sont déjà déduits des valorisations que vous saisissez : les noter ici ne change ni les valeurs ni la performance, et ils ne se comptent pas dans les retraits.</p>
+      <form method="post">
+        <input type="hidden" name="action" value="honoraire" />
+        <div class="grille">
+          <Champ nom="date" label="Date du prélèvement" type="date" valeur={v('date')} erreur={erreurs.date} requis />
+          <Champ nom="montant" label="Montant (€)" valeur={v('montant')} erreur={erreurs.montant} inputmode="decimal" requis />
+          <Champ nom="libelle" label="Libellé" valeur={v('libelle')} aide="Par exemple : honoraires du 3ᵉ trimestre." />
+        </div>
+        <div class="actions"><button class="btn-plein" type="submit">Ajouter</button></div>
+      </form>
+      <hr class="filet" />
+      {honoraires.length === 0 ? <p class="aide">Aucun honoraire noté.</p> : (
+        <div class="defile">
+          <table class="table">
+            <thead><tr><th>Date</th><th>Libellé</th><th class="num">Montant</th><th></th></tr></thead>
+            <tbody>
+              {honoraires.map((h) => (
+                <tr>
+                  <td>{dateCourte(h.date)}</td><td>{h.libelle ?? '—'}</td><td class="num">{euros(h.montant_cents)}</td>
+                  <td class="num">
+                    <form method="post" data-confirmer={`Supprimer l’honoraire du ${dateCourte(h.date)} (${euros(h.montant_cents)}) ?`}><input type="hidden" name="action" value="suppr_honoraire" /><input type="hidden" name="id" value={h.id} /><button class="btn" type="submit">Supprimer</button></form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   )}
 
   {onglet === 'arrete' && (
@@ -301,6 +406,7 @@ let compteur = 0;
             <Champ nom="valeur" label="Valeur du patrimoine (€)" valeur={valeurAffichee} erreur={erreurs.valeur} inputmode="decimal" aide="Proposée : somme des enveloppes. Modifiable." />
             <Champ nom="verse" label="Versements cumulés nets (apports moins retraits)" valeur={v('verse', verseProposee)} erreur={erreurs.verse} inputmode="decimal" aide={precedent ? `Au ${dateCourte(precedent.date)} : valeur ${euros(precedent.valeurCents)}, versements cumulés ${euros(precedent.verseCents)}. Videz le champ ou laissez cette valeur si rien n'a été apporté ni retiré.` : 'Aucun point antérieur : un champ vide vaut 0.'} />
           </div>
+          <p class="aide">Les honoraires prélevés sur les avoirs sont déjà déduits des valeurs : ne les comptez pas dans les retraits.</p>
           <p class="aide" id="somme-enveloppes" aria-live="polite"></p>
           <p class="info alerte" id="a-reverifier" role="status" hidden>Valeurs modifiées : vérifiez de nouveau avant de confirmer.</p>
 
@@ -405,18 +511,42 @@ let compteur = 0;
   {onglet === 'fiche' && (
     <form method="post">
       <input type="hidden" name="action" value="fiche" />
-      <div class="grille">
-        <Champ nom="mandat_ref" label="Référence du mandat" valeur={v('mandat_ref', fiche?.mandat_ref)} erreur={erreurs.mandat_ref} />
-        <Champ nom="profil_risque" label="Profil de risque" valeur={v('profil_risque', fiche?.profil_risque)} erreur={erreurs.profil_risque} />
-        <Champ nom="profil_note" label="Note du profil (1 à 10)" valeur={v('profil_note', fiche?.profil_note)} erreur={erreurs.profil_note} inputmode="numeric" />
-        <Champ nom="horizon" label="Horizon" valeur={v('horizon', fiche?.horizon)} erreur={erreurs.horizon} />
-        <Champ nom="perte_max" label="Perte maximale tolérée (€)" valeur={v('perte_max', formEuros(fiche?.perte_max_cents))} erreur={erreurs.perte_max} inputmode="decimal" />
-        <Champ nom="liquidite" label="Liquidité (€)" valeur={v('liquidite', formEuros(fiche?.liquidite_cents))} erreur={erreurs.liquidite} inputmode="decimal" />
-        <Champ nom="allocation_signee_le" label="Allocation signée le" type="date" valeur={v('allocation_signee_le', fiche?.allocation_signee_le)} erreur={erreurs.allocation_signee_le} />
-        <Champ nom="prochain_point" label="Prochain point" type="date" valeur={v('prochain_point', fiche?.prochain_point)} erreur={erreurs.prochain_point} />
-      </div>
-      <Champ nom="regle_reequilibrage" label="Règle de rééquilibrage" lignes={3} valeur={v('regle_reequilibrage', fiche?.regle_reequilibrage)} erreur={erreurs.regle_reequilibrage} />
-      <Champ nom="allocation_motif" label="Motif de l'allocation" lignes={3} valeur={v('allocation_motif', fiche?.allocation_motif)} erreur={erreurs.allocation_motif} />
+      <p class="aide">Ces dates et montants vous aident à suivre le dossier : les échéances proches apparaissent sur « Aujourd’hui ». Le logiciel ne vérifie pas vos obligations à votre place.</p>
+      <fieldset class="bloc-saisie">
+        <legend>Profil et objectifs</legend>
+        <div class="grille">
+          <Champ nom="profil_risque" label="Profil de risque" valeur={v('profil_risque', fiche?.profil_risque)} erreur={erreurs.profil_risque} />
+          <Champ nom="profil_note" label="Note du profil (1 à 10)" valeur={v('profil_note', fiche?.profil_note)} erreur={erreurs.profil_note} inputmode="numeric" />
+          <Champ nom="horizon" label="Horizon" valeur={v('horizon', fiche?.horizon)} erreur={erreurs.horizon} />
+          <Champ nom="perte_max" label="Perte maximale tolérée (€)" valeur={v('perte_max', formEuros(fiche?.perte_max_cents))} erreur={erreurs.perte_max} inputmode="decimal" />
+          <Champ nom="profil_maj_le" label="Profil mis à jour le" type="date" valeur={v('profil_maj_le', fiche?.profil_maj_le)} erreur={erreurs.profil_maj_le} />
+          <Champ nom="revue_le" label="Prochaine revue" type="date" valeur={v('revue_le', fiche?.revue_le)} erreur={erreurs.revue_le} />
+          <Champ nom="prochain_point" label="Prochain rendez-vous" type="date" valeur={v('prochain_point', fiche?.prochain_point)} erreur={erreurs.prochain_point} />
+        </div>
+        <Champ nom="objectifs" label="Objectifs" lignes={3} valeur={v('objectifs', fiche?.objectifs)} />
+      </fieldset>
+      <fieldset class="bloc-saisie">
+        <legend>Documents et vérifications</legend>
+        <div class="grille">
+          <Champ nom="mandat_ref" label="Référence du mandat" valeur={v('mandat_ref', fiche?.mandat_ref)} erreur={erreurs.mandat_ref} />
+          <Champ nom="der_le" label="Document d’entrée en relation remis le" type="date" valeur={v('der_le', fiche?.der_le)} erreur={erreurs.der_le} />
+          <Champ nom="lettre_mission_le" label="Lettre de mission signée le" type="date" valeur={v('lettre_mission_le', fiche?.lettre_mission_le)} erreur={erreurs.lettre_mission_le} />
+          <Champ nom="rapport_conseil_le" label="Dernier rapport de conseil remis le" type="date" valeur={v('rapport_conseil_le', fiche?.rapport_conseil_le)} erreur={erreurs.rapport_conseil_le} />
+          <Champ nom="identite_expire_le" label="Pièce d’identité valable jusqu’au" type="date" valeur={v('identite_expire_le', fiche?.identite_expire_le)} erreur={erreurs.identite_expire_le} />
+          <Champ nom="vigilance_le" label="Vigilance anti-blanchiment à revoir le" type="date" valeur={v('vigilance_le', fiche?.vigilance_le)} erreur={erreurs.vigilance_le} />
+        </div>
+      </fieldset>
+      <fieldset class="bloc-saisie">
+        <legend>Liquidités, dettes et allocation</legend>
+        <div class="grille">
+          <Champ nom="liquidites_dispo" label="Liquidités disponibles (€)" valeur={v('liquidites_dispo', formEuros(fiche?.liquidites_dispo_cents))} erreur={erreurs.liquidites_dispo} inputmode="decimal" />
+          <Champ nom="liquidite" label="Liquidité à préserver (€)" valeur={v('liquidite', formEuros(fiche?.liquidite_cents))} erreur={erreurs.liquidite} inputmode="decimal" />
+          <Champ nom="dettes" label="Dettes en cours (€)" valeur={v('dettes', formEuros(fiche?.dettes_cents))} erreur={erreurs.dettes} inputmode="decimal" />
+          <Champ nom="allocation_signee_le" label="Allocation signée le" type="date" valeur={v('allocation_signee_le', fiche?.allocation_signee_le)} erreur={erreurs.allocation_signee_le} />
+        </div>
+        <Champ nom="regle_reequilibrage" label="Règle de rééquilibrage" lignes={3} valeur={v('regle_reequilibrage', fiche?.regle_reequilibrage)} erreur={erreurs.regle_reequilibrage} />
+        <Champ nom="allocation_motif" label="Motif de l'allocation" lignes={3} valeur={v('allocation_motif', fiche?.allocation_motif)} erreur={erreurs.allocation_motif} />
+      </fieldset>
       <div class="actions"><button class="btn-plein" type="submit">Enregistrer la fiche</button></div>
     </form>
   )}
@@ -426,14 +556,15 @@ let compteur = 0;
       <input type="hidden" name="action" value="enveloppes" />
       <input type="hidden" name="pf" value={pf?.id ?? ''} />
       <input type="hidden" name="n" value={enveloppes.length + 1} />
-      <p class="aide">Une enveloppe qui a des lignes vaut la somme de ses lignes : sa valorisation est alors recalculée à l'enregistrement des lignes. Dernière ligne vide : ajout. Cochez « Suppr. » pour retirer une enveloppe et ses lignes.</p>
+      <p class="aide">Une enveloppe qui a des lignes vaut la somme de ses lignes : sa valorisation est alors recalculée à l'enregistrement des lignes. La dernière ligne, vide, sert à ajouter. « Retirer » supprime l'enveloppe et ses lignes à l'enregistrement.</p>
       <div class="defile">
         <table class="table">
-          <thead><tr><th>Libellé</th><th>Établissement</th><th>Ouverte le</th><th class="num">Valorisation (€)</th><th class="num">Perf. (%)</th><th>Arrêté le</th><th>Suppr.</th></tr></thead>
-          <tbody>
+          <thead><tr><th>Libellé</th><th>Type</th><th>Établissement</th><th>Ouverte le</th><th class="num">Valorisation (€)</th><th class="num">Perf. depuis le 1ᵉʳ janvier (%)</th><th>Arrêté le</th><th><span class="visuellement-cache">Retirer</span></th></tr></thead>
+          <tbody id="grille-enveloppes">
             {[...enveloppes, null].map((e, i) => (
               <tr>
                 <Cellule nom={`r${i}_libelle`} label="Libellé" valeur={v(`r${i}_libelle`, e?.libelle)} erreur={erreurs[`r${i}_libelle`]} />
+                <Cellule nom={`r${i}_type`} label="Type" options={typesEnvAvec(v(`r${i}_type`, e?.type))} valeur={v(`r${i}_type`, e?.type)} erreur={erreurs[`r${i}_type`]} />
                 <Cellule nom={`r${i}_etab`} label="Établissement" valeur={v(`r${i}_etab`, e?.etablissement)} />
                 <Cellule nom={`r${i}_ouverte`} label="Ouverte le" type="date" valeur={v(`r${i}_ouverte`, e?.ouverte_en)} erreur={erreurs[`r${i}_ouverte`]} />
                 <Cellule nom={`r${i}_valo`} label="Valorisation" num valeur={v(`r${i}_valo`, formEuros(e?.valorisation_cents))} erreur={erreurs[`r${i}_valo`]} />
@@ -441,13 +572,14 @@ let compteur = 0;
                 <Cellule nom={`r${i}_arrete`} label="Arrêté le" type="date" valeur={v(`r${i}_arrete`, e?.arrete_le)} erreur={erreurs[`r${i}_arrete`]} />
                 <td>
                   <input type="hidden" name={`r${i}_id`} value={e?.id ?? ''} />
-                  {e && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Supprimer ${e.libelle}`} data-libelle={e.libelle} />}
+                  {e && <label class="retirer"><input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Retirer ${e.libelle}`} data-libelle={e.libelle} /><span aria-hidden="true"></span></label>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <button class="btn" type="button" data-ajouter="grille-enveloppes">Ajouter une ligne</button>
       <div class="actions"><button class="btn-plein" type="submit">Enregistrer les enveloppes</button></div>
     </form>
   )}
@@ -467,8 +599,8 @@ let compteur = 0;
               <h2>{e.libelle} <span class="aide">— {euros(e.valorisation_cents)}</span></h2>
               <div class="defile">
                 <table class="table">
-                  <thead><tr><th>Libellé</th><th>Classe</th><th class="num">Valorisation (€)</th><th class="num">+/− value (€)</th><th class="num">Frais (%)</th><th>Arrêté le</th><th>Suppr.</th></tr></thead>
-                  <tbody>
+                  <thead><tr><th>Libellé</th><th>Classe</th><th class="num">Valorisation (€)</th><th class="num">+/− value (€)</th><th class="num">Frais (%)</th><th>Arrêté le</th><th><span class="visuellement-cache">Retirer</span></th></tr></thead>
+                  <tbody id={`grille-${e.id}`}>
                     {siennes.map((l) => {
                       const i = compteur++;
                       return (
@@ -482,7 +614,7 @@ let compteur = 0;
                           <td>
                             <input type="hidden" name={`r${i}_env`} value={e.id} />
                             <input type="hidden" name={`r${i}_id`} value={l?.id ?? ''} />
-                            {l && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Supprimer ${l.libelle}`} data-libelle={l.libelle} />}
+                            {l && <label class="retirer"><input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Retirer ${l.libelle}`} data-libelle={l.libelle} /><span aria-hidden="true"></span></label>}
                           </td>
                         </tr>
                       );
@@ -490,6 +622,7 @@ let compteur = 0;
                   </tbody>
                 </table>
               </div>
+              <button class="btn" type="button" data-ajouter={`grille-${e.id}`}>Ajouter une ligne</button>
             </section>
           );
         })}
@@ -542,6 +675,28 @@ let compteur = 0;
 
   {onglet === 'historique' && (
     <>
+      <p class="aide">La saisie normale d'un mois est le <a href={`${base}?onglet=arrete${pf ? `&pf=${encodeURIComponent(pf.id)}` : ''}`}>nouvel arrêté</a>. Ici, on relit l'historique et, au besoin, on le corrige.</p>
+      <div class="defile">
+        <table class="table">
+          <thead><tr><th>Date</th><th class="num">Valeur</th><th class="num">Versements cumulés</th><th class="num">Performance du mois</th><th></th></tr></thead>
+          <tbody>
+            {points.map((pt) => (
+              <tr>
+                <td>{dateCourte(pt.date)}</td><td class="num">{euros(pt.valeur_cents)}</td><td class="num">{euros(pt.versements_cumules_cents)}</td>
+                <td class={`num ${perfForte(perfs.get(pt.id) ?? null) ? 'perime' : teinte(perfs.get(pt.id) ?? null)}`}>
+                  {perfs.get(pt.id) == null ? '—' : signeBp(perfs.get(pt.id)!)}{perfForte(perfs.get(pt.id) ?? null) ? ' (variation forte)' : ''}
+                </td>
+                <td class="num">
+                  <form method="post" data-confirmer={`Supprimer le point du ${dateCourte(pt.date)} (${euros(pt.valeur_cents)}) ? La courbe et les performances seront recalculées.`}><input type="hidden" name="action" value="suppr_point" /><input type="hidden" name="pf" value={pf?.id ?? ''} /><input type="hidden" name="id" value={pt.id} /><button class="btn" type="submit">Supprimer</button></form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <details class="repli" open={!!apercu || Object.keys(erreurs).length > 0}>
+        <summary>Corriger ou ajouter un point, importer un historique</summary>
+        <p class="aide">Les honoraires prélevés sur les avoirs sont déjà déduits des valeurs : ne les comptez pas dans les retraits.</p>
       {apercu ? (
         <form method="post">
           <input type="hidden" name="action" value="point" />
@@ -592,25 +747,7 @@ let compteur = 0;
         </div>
         <button class="btn" type="submit">Importer</button>
       </form>
-      <hr class="filet" />
-      <div class="defile">
-        <table class="table">
-          <thead><tr><th>Date</th><th class="num">Valeur</th><th class="num">Versements cumulés</th><th class="num">Performance du mois</th><th></th></tr></thead>
-          <tbody>
-            {points.map((pt) => (
-              <tr>
-                <td>{dateCourte(pt.date)}</td><td class="num">{euros(pt.valeur_cents)}</td><td class="num">{euros(pt.versements_cumules_cents)}</td>
-                <td class={`num ${perfForte(perfs.get(pt.id) ?? null) ? 'perime' : teinte(perfs.get(pt.id) ?? null)}`}>
-                  {perfs.get(pt.id) == null ? '—' : signeBp(perfs.get(pt.id)!)}{perfForte(perfs.get(pt.id) ?? null) ? ' (variation forte)' : ''}
-                </td>
-                <td class="num">
-                  <form method="post" data-confirmer={`Supprimer le point du ${dateCourte(pt.date)} (${euros(pt.valeur_cents)}) ? La courbe et les performances seront recalculées.`}><input type="hidden" name="action" value="suppr_point" /><input type="hidden" name="pf" value={pf?.id ?? ''} /><input type="hidden" name="id" value={pt.id} /><button class="btn" type="submit">Supprimer</button></form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      </details>
     </>
   )}
 
@@ -638,27 +775,29 @@ let compteur = 0;
               {STATUTS.map(([k, nom]) => <option value={k} selected={v('statut') === k}>{nom}</option>)}
             </select>
           </div>
-          <div class="groupe">
-            <label class="etiquette" for="etape">Étape</label>
-            <select class="champ" id="etape" name="etape">
-              {[1, 2, 3].map((n) => <option value={n} selected={v('etape', '1') === String(n)}>{n} sur 3</option>)}
-            </select>
-          </div>
         </div>
         <Champ nom="detail" label="Détail (phrase lue par le client)" lignes={2} valeur={v('detail')} />
-        <div class="groupe"><label><input type="checkbox" name="en_cours" value="1" checked={v('en_cours') === '1'} /> <span class="etiquette" style="display:inline">En cours</span></label></div>
         <div class="actions"><button class="btn-plein" type="submit">Ajouter le mouvement</button></div>
       </form>
       <hr class="filet" />
       <div class="defile">
         <table class="table">
-          <thead><tr><th>Date</th><th>Libellé</th><th>Enveloppe</th><th class="num">Montant</th><th>Statut</th><th class="num">Étape</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Libellé</th><th>Enveloppe</th><th class="num">Montant</th><th>Statut</th><th></th></tr></thead>
           <tbody>
             {mouvements.map((m) => (
               <tr>
                 <td>{dateCourte(m.date)}</td><td>{m.libelle}</td><td>{m.enveloppe ?? '—'}</td>
                 <td class="num">{m.montant_cents === null ? '—' : euros(m.montant_cents)}</td>
-                <td>{nomStatut(m.statut)}{m.en_cours ? ' · en cours' : ''}</td><td class="num">{m.etape}/3</td>
+                <td>
+                  <form method="post" class="actions en-ligne">
+                    <input type="hidden" name="action" value="mouvement_statut" /><input type="hidden" name="id" value={m.id} />
+                    <select class="champ" name="statut" aria-label={`Statut de « ${m.libelle} »`}>
+                      {!STATUTS.some(([k]) => k === m.statut) && <option value={m.statut} selected>{nomStatut(m.statut)}</option>}
+                      {STATUTS.map(([k, nom]) => <option value={k} selected={k === m.statut}>{nom}</option>)}
+                    </select>
+                    <button class="btn" type="submit">Mettre à jour</button>
+                  </form>
+                </td>
                 <td class="num">
                   <form method="post" data-confirmer={`Supprimer le mouvement « ${m.libelle} » du ${dateCourte(m.date)} ?`}><input type="hidden" name="action" value="suppr_mouvement" /><input type="hidden" name="id" value={m.id} /><button class="btn" type="submit">Supprimer</button></form>
                 </td>
@@ -748,6 +887,29 @@ let compteur = 0;
         </div>
       )}
     </>
+  )}
+  {(onglet === 'enveloppes' || onglet === 'lignes') && (
+    <script is:inline nonce={Astro.locals.nonce}>
+      // « Ajouter une ligne » : recopie la ligne vide du tableau sous le numéro suivant.
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-ajouter]');
+        if (!b) return;
+        var corps = document.getElementById(b.getAttribute('data-ajouter'));
+        var n = b.form.elements.namedItem('n');
+        var ligne = corps.rows[corps.rows.length - 1].cloneNode(true);
+        var rang = n.value;
+        ligne.querySelectorAll('[name], [id], [for]').forEach(function (c) {
+          ['name', 'id', 'for'].forEach(function (a) {
+            if (c.hasAttribute(a)) c.setAttribute(a, c.getAttribute(a).replace(/r\d+_/, 'r' + rang + '_'));
+          });
+          if (c.name && !/_env$/.test(c.name)) c.value = '';
+        });
+        ligne.querySelectorAll('.erreur, .retirer').forEach(function (c) { c.remove(); });
+        corps.appendChild(ligne);
+        n.value = String(Number(rang) + 1);
+        ligne.querySelector('input:not([type="hidden"])').focus();
+      });
+    </script>
   )}
   {onglet === 'arrete' && (
     <script is:inline nonce={Astro.locals.nonce}>

@@ -41,6 +41,17 @@ INSERT INTO liste_valeur (tenant_id, liste, cle, libelle, ordre, actif) VALUES
   ('tnt_demo', 'classe_actif', 'immobilier', 'Immobilier', 3, 1),
   ('tnt_demo', 'classe_actif', 'private_equity', 'Private equity', 4, 1),
   ('tnt_demo', 'classe_actif', 'liquidites', 'Liquidités', 5, 1),
+  ('tnt_demo', 'classe_actif', 'fonds_euros', 'Fonds en euros', 20, 1),
+  ('tnt_demo', 'classe_actif', 'monetaire', 'Monétaire', 21, 1),
+  ('tnt_demo', 'classe_actif', 'classe_autre', 'Autre', 22, 1),
+  ('tnt_demo', 'type_enveloppe', 'assurance_vie', 'Assurance-vie', 1, 1),
+  ('tnt_demo', 'type_enveloppe', 'pea', 'PEA', 2, 1),
+  ('tnt_demo', 'type_enveloppe', 'compte_titres', 'Compte-titres', 3, 1),
+  ('tnt_demo', 'type_enveloppe', 'capitalisation', 'Contrat de capitalisation', 4, 1),
+  ('tnt_demo', 'type_enveloppe', 'per', 'PER', 5, 1),
+  ('tnt_demo', 'type_enveloppe', 'livrets', 'Livrets et comptes', 6, 1),
+  ('tnt_demo', 'type_enveloppe', 'immobilier_direct', 'Immobilier en direct', 7, 1),
+  ('tnt_demo', 'type_enveloppe', 'enveloppe_autre', 'Autre', 8, 1),
   ('tnt_demo', 'statut_mouvement', 'en_preparation', 'En préparation', 1, 1),
   ('tnt_demo', 'statut_mouvement', 'transmis', 'Transmis', 2, 1),
   ('tnt_demo', 'statut_mouvement', 'chez_etablissement', 'Chez l''établissement', 3, 1),
@@ -137,6 +148,9 @@ INSERT INTO enveloppe (id, portefeuille_id, libelle, etablissement, ouverte_en, 
   ('env_cto',  'pf_claire', 'Compte-titres',                         'Banque Privée Nord',  '2020-09', 32000000, 910, '2026-10-31', 2),
   ('env_immo', 'pf_claire', 'Immobilier détenu en direct',           'Sociétés familiales', '2016-03', 30000000, 340, '2026-10-31', 3),
   ('env_liq',  'pf_claire', 'Liquidités et capital-investissement',  'Banque Privée Nord',  '2021-01', 20000000, 210, '2026-10-31', 4);
+UPDATE enveloppe SET type = 'assurance_vie' WHERE id = 'env_av';
+UPDATE enveloppe SET type = 'compte_titres' WHERE id = 'env_cto';
+UPDATE enveloppe SET type = 'immobilier_direct' WHERE id = 'env_immo';
 
 INSERT INTO ligne (id, enveloppe_id, libelle, classe, valorisation_cents, pv_cents, frais_bp, arrete_le, rang) VALUES
   -- env_av : 45 000 000
@@ -210,9 +224,9 @@ INSERT INTO mouvement (id, viewer_id, date, libelle, enveloppe, montant_cents, s
   ('mvt_1', 'usr_claire', '2026-03-12', 'Versement complémentaire',               'Assurance-vie luxembourgeoise',        5000000, 'execute',  0, 0, 'Fonds crédités sur le contrat.'),
   ('mvt_2', 'usr_claire', '2026-06-20', 'Arbitrage actions vers obligations',     'Compte-titres',                        2000000, 'execute',  0, 0, 'Arbitrage exécuté au cours du jour.'),
   ('mvt_3', 'usr_claire', '2026-09-05', 'Retrait pour travaux',                   'Liquidités et capital-investissement', -1500000, 'execute', 0, 0, 'Virement effectué sur le compte courant.'),
-  ('mvt_4', 'usr_claire', '2026-10-28', 'Versement complémentaire',               'Assurance-vie luxembourgeoise',        3000000, 'chez_etablissement', 1, 2, 'Virement émis, en attente de réception par l''assureur.'),
-  ('mvt_5', 'usr_claire', '2026-11-04', 'Arbitrage obligations vers actions',     'Compte-titres',                        1800000, 'transmis', 1, 1, 'Ordre transmis par le gestionnaire.'),
-  ('mvt_6', 'usr_claire', '2026-11-10', 'Appel de fonds, capital-investissement', 'Liquidités et capital-investissement', 2500000, 'en_preparation', 1, 3, 'Appel reçu, règlement programmé.');
+  ('mvt_4', 'usr_claire', '2026-10-28', 'Versement complémentaire',               'Assurance-vie luxembourgeoise',        3000000, 'chez_etablissement', 1, 3, 'Virement émis, en attente de réception par l''assureur.'),
+  ('mvt_5', 'usr_claire', '2026-11-04', 'Arbitrage obligations vers actions',     'Compte-titres',                        1800000, 'transmis', 1, 2, 'Ordre transmis par le gestionnaire.'),
+  ('mvt_6', 'usr_claire', '2026-11-10', 'Appel de fonds, capital-investissement', 'Liquidités et capital-investissement', 2500000, 'en_preparation', 1, 1, 'Appel reçu, règlement programmé.');
 
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
   ('doc_1', 'usr_claire', 'Rapport de gestion, troisième trimestre 2026', 'rapport',     '2026-10-15', 'marchand/rapport-2026-t3.pdf',    '2026-10-15T08:30:00Z'),

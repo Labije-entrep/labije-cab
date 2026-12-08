@@ -67,6 +67,16 @@ export interface Fiche {
   allocation_signee_le: string | null;
   allocation_motif: string | null;
   prochain_point: string | null;
+  objectifs: string | null;
+  profil_maj_le: string | null;
+  revue_le: string | null;
+  der_le: string | null;
+  lettre_mission_le: string | null;
+  rapport_conseil_le: string | null;
+  identite_expire_le: string | null;
+  vigilance_le: string | null;
+  dettes_cents: number | null;
+  liquidites_dispo_cents: number | null;
 }
 
 export interface Portefeuille {
@@ -120,6 +130,8 @@ export interface Enveloppe {
   perf_bp: number | null;
   arrete_le: string;
   rang: number;
+  /** Clé de la liste type_enveloppe, ou null. */
+  type?: string | null;
 }
 
 export interface Ligne {
@@ -279,7 +291,9 @@ export function ficheDuViewer(db: Base, tenantId: string, viewerId: string): Pro
     .prepare(
       `SELECT f.utilisateur_id, f.mandat_ref, f.profil_risque, f.profil_note, f.horizon,
               f.perte_max_cents, f.liquidite_cents, f.regle_reequilibrage,
-              f.allocation_signee_le, f.allocation_motif, f.prochain_point
+              f.allocation_signee_le, f.allocation_motif, f.prochain_point,
+              f.objectifs, f.profil_maj_le, f.revue_le, f.der_le, f.lettre_mission_le, f.rapport_conseil_le,
+              f.identite_expire_le, f.vigilance_le, f.dettes_cents, f.liquidites_dispo_cents
          FROM fiche f
          JOIN utilisateur u ON u.id = f.utilisateur_id
         WHERE u.tenant_id = ? AND f.utilisateur_id = ?`,
@@ -300,7 +314,7 @@ export async function enveloppesDuViewer(
   const { results } = await db
     .prepare(
       `SELECT id, portefeuille_id, libelle, etablissement, ouverte_en, valorisation_cents,
-              perf_bp, arrete_le, rang
+              perf_bp, arrete_le, rang, type
          FROM enveloppe
         WHERE ${f.sql}
         ORDER BY portefeuille_id, rang, id`,

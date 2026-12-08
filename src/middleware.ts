@@ -19,6 +19,8 @@ declare global {
       nonce: string;
       /** Ce que le contrat du cabinet ouvre (lot 15). Lu seulement pour l'espace du personnel, le module de suivi et le site public : null ailleurs. */
       modules: Modules | null;
+      /** Posé par la page d'aperçu du site (gestionnaire) : le gabarit public affiche alors son bandeau. */
+      apercu?: { retour: string; brouillon: boolean };
     }
   }
 }

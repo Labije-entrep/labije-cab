@@ -12,12 +12,13 @@ export interface DocumentInterne {
   type: string | null;
   resume: string | null;
   ajoute_le: string;
+  cle_fichier: string | null;
 }
 
 export async function documentsInternes(db: Base, tenantId: string): Promise<DocumentInterne[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, titre, url, categorie, type, resume, ajoute_le FROM document_interne
+      `SELECT id, titre, url, categorie, type, resume, ajoute_le, cle_fichier FROM document_interne
         WHERE tenant_id = ? ORDER BY ajoute_le DESC, titre, id`,
     )
     .bind(tenantId)
@@ -33,14 +34,21 @@ export interface SaisieDocument {
   resume: string | null;
 }
 
-export async function creerDocument(db: Base, tenantId: string, v: SaisieDocument): Promise<void> {
+export async function creerDocument(db: Base, tenantId: string, v: SaisieDocument): Promise<string> {
+  const id = crypto.randomUUID();
   await db
     .prepare(
       `INSERT INTO document_interne (id, tenant_id, titre, url, categorie, type, resume, ajoute_le)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(crypto.randomUUID(), tenantId, v.titre, v.url, v.categorie, v.type, v.resume, new Date().toISOString())
+    .bind(id, tenantId, v.titre, v.url, v.categorie, v.type, v.resume, new Date().toISOString())
     .run();
+  return id;
+}
+
+/** Le fichier d'un document de la bibliothèque (null : le retirer). */
+export async function poserFichier(db: Base, tenantId: string, id: string, cle: string | null): Promise<void> {
+  await db.prepare('UPDATE document_interne SET cle_fichier = ? WHERE id = ? AND tenant_id = ?').bind(cle, id, tenantId).run();
 }
 
 export async function modifierDocument(db: Base, tenantId: string, id: string, v: SaisieDocument): Promise<void> {
