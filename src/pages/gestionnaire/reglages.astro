@@ -5,7 +5,7 @@ import Champ from '../../components/gestion/Champ.astro';
 import OngletsReglages from '../../components/gestion/OngletsReglages.astro';
 import { contexte, texte, type Erreurs } from '../../lib/gestion';
 import { MESSAGES_REFUS, LIMITE_LOGO, urlLogoCabinet } from '../../lib/fichiers';
-import { THEMES } from '../../lib/themes';
+import { THEMES, themeValide } from '../../lib/themes';
 import { FORMES, POLICES, TAILLES, couleurProche, normaliserHex } from '../../lib/personnalisation';
 import { ONGLETS_REGLAGES } from '../../lib/onglets-reglages';
 import { accesDuCabinet, compterAcces, creerAcces, suspendreAcces, type CodeAcces } from '../../lib/acces';
@@ -163,10 +163,10 @@ const mentions = onglet === 'mentions' ? await mentionsDe(db, tenant.id) : {};
 const comptes = onglet === 'acces' ? await accesDuCabinet(db, tenant.id) : [];
 const nbAcces = onglet === 'acces' ? await compterAcces(db, tenant.id) : { actifs: 0, facturables: 0 };
 const lignesSymboles = [...symboles.symboles.map((s) => ({ cle: s.cle, libelle: s.libelle, type: s.type, source: s.source })), ...[0, 1, 2].map(() => ({ cle: '', libelle: '', type: 'cotation', source: '' }))];
-const identiteThemeValide = THEMES.some((t) => t.id === identite.theme) ? identite.theme : 'maison';
+const identiteThemeValide = themeValide(identite.theme);
 // Après un refus de la couleur : la plus proche acceptable, proposée en un clic (le serveur la recalcule à l'enregistrement).
 const accentProche = erreurs.accent && normaliserHex(v('accent', '')) ? couleurProche(v('accent', ''), identiteThemeValide) : null;
-const themeActuel = THEMES.some((t) => t.id === identite.theme) ? identite.theme : 'maison';
+const themeActuel = identiteThemeValide;
 ---
 <Gestion titre="Réglages">
   <h1>Réglages</h1>
@@ -409,7 +409,7 @@ const themeActuel = THEMES.some((t) => t.id === identite.theme) ? identite.theme
         <fieldset class="themes">
           <legend class="etiquette">Thème</legend>
           {erreurs.theme && <p class="erreur">{erreurs.theme}</p>}
-          <p class="aide">Cinq combinaisons déjà validées en contraste. Le thème s’applique au site public, à l’espace client et à ce module.</p>
+          <p class="aide">Deux combinaisons validées en contraste. Le thème s’applique au site public, à l’espace client et à ce module.</p>
           {THEMES.map((t) => (
             <label class="choix-theme">
               <input type="radio" name="theme" value={t.id} checked={v('theme', themeActuel) === t.id} />
@@ -567,7 +567,7 @@ const themeActuel = THEMES.some((t) => t.id === identite.theme) ? identite.theme
 
 <style is:global>
   .filtres { display: flex; gap: var(--espace); flex-wrap: wrap; margin: var(--espace) 0; }
-  .filtres a { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); border-bottom: 1px solid transparent; }
+  .filtres a { font-size: 0.9375rem; color: var(--texte-2); border-bottom: 1px solid transparent; }
   .filtres a[aria-current='true'] { color: var(--accent-clair); border-bottom-color: var(--accent); }
   .palette { display: flex; gap: var(--espace-xs); align-items: center; flex-wrap: wrap; }
   .choix-couleur { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }

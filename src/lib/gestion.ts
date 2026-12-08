@@ -10,6 +10,7 @@ import { evenementCreation, publierDossier, suspendreAcces } from './acces';
 import { type Acteur } from './journal';
 import { CABINET_ECRIT, CABINET_LIT, REGLAGES, aLeRole } from './roles';
 import { creerMailer, envDe } from './mail';
+import { courrielInvitation } from './courriels';
 import { noterIncident } from './incidents';
 import { cleMarquee, clesMarqueesDe, validateurDe } from './listes';
 import { MARQUEUR } from './marqueurs';
@@ -380,11 +381,12 @@ export async function creerViewer(
  */
 export async function envoyerLien(locals: unknown, email: string, nom: string, lien: string, tenantId?: string): Promise<boolean> {
   try {
-    await creerMailer(envDe(locals), new URL(lien).hostname).envoyer(
-      email,
-      'Votre accès à votre espace client',
-      `Bonjour ${nom},\n\nVoici votre lien de première connexion, valable 15 minutes et utilisable une seule fois :\n\n${lien}\n\nAucun mot de passe n'est nécessaire.`,
-    );
+    // Au nom du cabinet, signé par la personne du cabinet qui envoie (jamais par un compte de l'éditeur).
+    const { tenant, utilisateur } = locals as { tenant?: { nom: string } | null; utilisateur?: { nom: string; role: string } | null };
+    const cabinet = tenant?.nom ?? 'Votre cabinet';
+    const conseiller = utilisateur && (utilisateur.role === 'associe' || utilisateur.role === 'collaborateur') ? utilisateur.nom : null;
+    const { sujet, texte: corps } = courrielInvitation({ cabinet, nom, lien, conseiller });
+    await creerMailer(envDe(locals), new URL(lien).hostname).envoyer(email, sujet, corps, cabinet);
     return true;
   } catch (e) {
     const message = e instanceof Error ? e.message : 'erreur';

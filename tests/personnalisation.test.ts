@@ -48,7 +48,7 @@ test('accent : le noir sur noir (thème sombre) est refusé, avec un message chi
 });
 
 test('accent : une bonne couleur est acceptée sur chaque thème sombre, et les jetons dérivés eux-mêmes sont lisibles', () => {
-  for (const id of ['maison', 'nuit', 'foret', 'pierre']) {
+  for (const id of ['maison']) {
     const e = evaluerAccent('#7fb3e0', id);
     assert.equal(e.ok, true, id);
     if (!e.ok) continue;
@@ -106,10 +106,7 @@ test('attributs de <html> : aucun pour un cabinet qui n’a rien changé ; un at
   assert.equal(a['data-cabinet-police'], 'moderne');
   assert.equal(a['data-cabinet-taille'], 'grand');
   assert.equal(a['data-cabinet-forme'], 'arrondi');
-  assert.match(a.style, /^--accent:#7fb3e0;--accent-clair:#[0-9a-f]{6};--sur-accent:var\(--fond\);--filet:rgba\(127, 179, 224, 0\.26\);--courbe-valeur:#[0-9a-f]{6}$/);
-  // Le thème choisi par le client final garde la priorité : pas d'accent du cabinet, le reste demeure.
-  const b = attributsCabinet({ accent: '#7fb3e0', police: 'moderne', taille: 'standard', forme: 'anguleux' }, 'clair', false);
-  assert.deepEqual(b, { 'data-cabinet-police': 'moderne' });
+  assert.match(a.style, /^--accent:#7fb3e0;--accent-clair:#[0-9a-f]{6};--sur-accent:var\(--fond\);--filet:rgba\(127, 179, 224, 0\.26\);--courbe-valeur:#[0-9a-f]{6};--appel:var\(--accent\);--sur-appel:var\(--sur-accent\)$/);
   // Un accent devenu illisible sur le thème en vigueur n'est pas posé.
   assert.equal(attributsCabinet({ ...PERSONNALISATION_DEFAUT, accent: '#7fb3e0' }, 'clair').style, undefined);
 });
@@ -120,6 +117,8 @@ function deuxCabinets() {
   const db = baseNeuve();
   poserTenant(db, 'ta', 'Cabinet A', 'a.test');
   poserTenant(db, 'tb', 'Cabinet B', 'b.test');
+  // Ces essais d'accent portent sur le thème sombre ; le défaut du produit est le thème clair.
+  db.exec("INSERT INTO reglage (tenant_id, cle, valeur) VALUES ('ta', 'theme', 'maison'), ('tb', 'theme', 'maison')");
   return db;
 }
 const lignes = (db: ReturnType<typeof baseNeuve>, t: string) =>
@@ -157,10 +156,10 @@ test('enregistrement : couleur illisible et noms inconnus refusés, rien n’est
 
 test('l’accent est mesuré sur le thème en vigueur du cabinet ; changer de thème qui le rendrait illisible est refusé', async () => {
   const db = deuxCabinets();
-  db.exec("INSERT INTO reglage (tenant_id, cle, valeur) VALUES ('ta', 'theme', 'clair')");
+  db.exec("UPDATE reglage SET valeur = 'clair' WHERE tenant_id = 'ta' AND cle = 'theme'");
   assert.match((await enregistrerPersonnalisation(db, 'ta', formulaire({ ...OK, accent: '#7fb3e0' }))).accent, /illisible/, 'trop clair sur fond ivoire');
   assert.deepEqual(await enregistrerPersonnalisation(db, 'ta', formulaire({ ...OK, accent: '#1f5f8b' })), {});
-  const f = formulaire({ nom_affiche: '', theme: 'nuit' });
+  const f = formulaire({ nom_affiche: '', theme: 'maison' });
   assert.match((await enregistrerIdentite(db, 'ta', f)).theme, /pas lisible sur ce thème/);
   assert.equal(db.un<{ valeur: string }>("SELECT valeur FROM reglage WHERE tenant_id = 'ta' AND cle = 'theme'")!.valeur, 'clair', 'le thème n’a pas changé');
 });
@@ -194,8 +193,6 @@ test('les quatre gabarits posent les attributs de personnalisation sur <html>, �
     assert.match(src, /import \{ attributsCabinet \} from '..\/lib\/personnalisation'/, g);
     assert.match(src, /<html [^>]*data-cabinet-theme=\{[^}]+\}[^>]*\{\.\.\.attributsCabinet\(Astro\.locals\.tenant\?\.personnalisation, /, g);
   }
-  // Espace client : le choix de thème du client final garde la priorité sur l'accent du cabinet.
-  assert.match(readFileSync('src/layouts/Viewer.astro', 'utf8'), /attributsCabinet\(Astro\.locals\.tenant\?\.personnalisation, theme, choixClient === null\)/);
 });
 
 test('feuille de style : un bloc par option, aucune couleur littérale, aucun domaine externe', () => {

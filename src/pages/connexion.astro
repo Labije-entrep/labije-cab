@@ -3,6 +3,7 @@ import Connexion from '../layouts/Connexion.astro';
 import { accueilDuRole, demanderLien } from '../lib/auth';
 import { creerMailer, envDe } from '../lib/mail';
 import { lienConnexion } from '../lib/adresses';
+import { courrielConnexion } from '../lib/courriels';
 
 if (Astro.locals.utilisateur) {
   return Astro.redirect(accueilDuRole(Astro.locals.utilisateur.role));
@@ -18,11 +19,8 @@ if (Astro.request.method === 'POST') {
       const jeton = await demanderLien(env.DB, tenant.id, email);
       if (jeton) {
         const lien = lienConnexion(tenant, Astro.url, jeton);
-        await creerMailer(env, new URL(lien).hostname).envoyer(
-          email,
-          'Votre lien de connexion',
-          `Bonjour,\n\nPour accéder à votre espace, ouvrez ce lien. Il est valable 15 minutes et ne sert qu'une fois :\n\n${lien}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n\nLabije Cab`,
-        );
+        const { sujet, texte } = courrielConnexion({ cabinet: tenant.nom, lien });
+        await creerMailer(env, new URL(lien).hostname).envoyer(email, sujet, texte, tenant.nom);
       }
     } catch (erreur) {
       // Jamais de détail côté navigateur : la réponse reste identique dans tous les cas.

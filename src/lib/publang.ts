@@ -37,6 +37,7 @@ export function dateLongueLg(iso: string, l: Lg): string {
 export interface Libelles {
   nav: Record<'approche' | 'parcours' | 'notes' | 'contact' | 'espace', string>;
   menu: string;
+  evitement: string;
   navAria: string;
   pied: string;
   mentions: string;
@@ -59,6 +60,7 @@ export const T: Record<Lg, Libelles> = {
   fr: {
     nav: { approche: 'Approche', parcours: 'Parcours', notes: 'Notes', contact: 'Contact', espace: 'Espace client' },
     menu: 'Menu',
+    evitement: 'Aller au contenu',
     navAria: 'Navigation',
     pied: 'Pied de page',
     mentions: 'Mentions légales',
@@ -98,6 +100,7 @@ export const T: Record<Lg, Libelles> = {
   en: {
     nav: { approche: 'Approach', parcours: 'About', notes: 'Insights', contact: 'Contact', espace: 'Client area' },
     menu: 'Menu',
+    evitement: 'Skip to content',
     navAria: 'Navigation',
     pied: 'Footer',
     mentions: 'Legal notice',

@@ -69,3 +69,6 @@ export function moisAn(iso: string): string {
   const { a, m } = parties(iso);
   return `${MOIS[m - 1]} ${a}`;
 }
+
+/** Un numéro écrit par groupes (« ORIAS 00 000 000 ») ne se coupe pas en fin de ligne : espaces insécables entre ses groupes de chiffres. */
+export const insecable = (texte: string): string => texte.replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0');

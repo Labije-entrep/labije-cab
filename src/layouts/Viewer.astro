@@ -4,13 +4,14 @@ import PiedMarque from '../components/PiedMarque.astro';
 import { attributsCabinet } from '../lib/personnalisation';
 import { envDe } from '../lib/mail';
 import { urlLogoCabinet } from '../lib/fichiers';
-import { THEMES, themeEffectif, themeConnu, themeValide } from '../lib/themes';
+import { themeValide } from '../lib/themes';
 
 interface Props {
   titre: string;
 }
 const { titre } = Astro.props;
 const nom = Astro.locals.utilisateur?.nom ?? '';
+const cabinet = Astro.locals.tenant?.nom ?? 'Labije Cab';
 const logo = Astro.locals.tenant ? await urlLogoCabinet(envDe(Astro.locals).DB, Astro.locals.tenant.id) : null;
 const liens: [string, string][] = [
   ['/espace', 'Tableau de bord'],
@@ -18,10 +19,8 @@ const liens: [string, string][] = [
   ['/espace/mouvements', 'Mouvements'],
   ['/espace/rapports', 'Stratégie et rapports'],
 ];
-// Le choix du client d'abord, puis le thème de son cabinet, puis le défaut. Le sélecteur propose « le thème du cabinet » en tête.
-const choixClient = themeConnu(Astro.locals.utilisateur?.theme);
-const theme = themeEffectif(choixClient, Astro.locals.tenant?.theme);
-const themeCabinet = THEMES.find((t) => t.id === themeValide(Astro.locals.tenant?.theme))!;
+// L'apparence est celle du cabinet.
+const theme = themeValide(Astro.locals.tenant?.theme);
 const ici = Astro.url.pathname.replace(/\/$/, '');
 // Le choix de portefeuille (?p=) suit le viewer d'une page à l'autre ; la page elle-même
 // ignore un identifiant qui n'est pas l'un des siens.
@@ -29,39 +28,30 @@ const choix = Astro.url.searchParams.get('p');
 const suite = choix && /^[\w-]{1,64}$/.test(choix) ? `?p=${encodeURIComponent(choix)}` : '';
 ---
 <!doctype html>
-<html lang="fr" data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme, choixClient === null)}>
+<html lang="fr" data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{titre} · Espace client</title>
+    <title>{titre} · {cabinet}</title>
+    <link rel="icon" href={logo ?? '/icone-cabinet.svg'} />
   </head>
   <body class="esp">
+    <a class="evitement" href="#contenu">Aller au contenu</a>
     <header class="esp-haut">
       <div class="wrap esp-barre">
+        <a class="esp-marque" href={`/espace${suite}`}>{logo && <img class="logo-cabinet" src={logo} alt="" height="32" />}<span>{cabinet}</span></a>
         <button class="btn esp-burger" type="button" aria-expanded="false" aria-controls="esp-menu" data-menu>Menu</button>
         <nav id="esp-menu" class="esp-menu" aria-label="Navigation">
           {liens.map(([href, libelle]) => <a href={`${href}${suite}`} aria-current={ici === href ? 'page' : undefined}>{libelle}</a>)}
         </nav>
-        {logo && <img class="logo-cabinet" src={logo} alt={Astro.locals.tenant?.nom ?? ''} height="32" />}
         <div class="esp-utilisateur">
           <span>{nom}</span>
           <form method="post" action="/deconnexion"><button type="submit" class="esp-sortie">Déconnexion</button></form>
         </div>
       </div>
     </header>
-    <main class="wrap section"><slot /></main>
-    <footer class="wrap esp-pied">
-      <form method="post" action="/espace/theme" class="esp-theme">
-        <input type="hidden" name="retour" value={`${ici || '/espace'}${suite}`} />
-        <label for="esp-theme-choix">Apparence</label>
-        <select id="esp-theme-choix" name="theme" class="champ">
-          <option value="" selected={choixClient === null}>Thème du cabinet ({themeCabinet.libelle})</option>
-          {THEMES.map((t) => <option value={t.id} selected={choixClient === t.id}>{t.libelle}</option>)}
-        </select>
-        <button type="submit" class="btn">Appliquer</button>
-      </form>
-    </footer>
+    <main class="wrap section" id="contenu" tabindex="-1"><slot /></main>
     <PiedMarque />
     <script is:inline nonce={Astro.locals.nonce}>
       var b = document.querySelector('[data-menu]'), m = document.getElementById('esp-menu');
@@ -79,7 +69,7 @@ const suite = choix && /^[\w-]{1,64}$/.test(choix) ? `?p=${encodeURIComponent(ch
   .esp h1 { font-weight: 300; font-size: 2rem; }
   .esp h2 { font-weight: 300; font-size: 1.4rem; }
   .esp .section { padding-top: var(--espace-xl); }
-  .esp p { font-weight: 300; }
+  .esp p { font-weight: 400; }
   .esp-haut { border-bottom: 1px solid var(--filet); }
   .esp-barre { display: flex; align-items: center; justify-content: space-between; gap: var(--espace); min-height: 4rem; flex-wrap: wrap; }
   .esp-menu { display: flex; gap: var(--espace); flex-wrap: wrap; }
@@ -89,17 +79,16 @@ const suite = choix && /^[\w-]{1,64}$/.test(choix) ? `?p=${encodeURIComponent(ch
   .esp-utilisateur form { margin: 0; }
   .esp-sortie { font: inherit; font-size: 0.875rem; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; }
   .esp-sortie:hover { text-decoration: underline; }
-  .esp-pied { padding-top: var(--espace-m); padding-bottom: var(--espace-l); }
-  .esp-theme { display: flex; align-items: center; gap: var(--espace-s); flex-wrap: wrap; margin: 0; font-size: 0.875rem; color: var(--texte-2); }
-  .esp-theme label { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; }
-  .esp-theme select { width: auto; }
-  .esp-burger { display: none; }
+  .esp-marque { display: inline-flex; align-items: center; gap: var(--espace-xs); font-family: var(--serif); font-size: 1.375rem; color: var(--texte); }
+  .esp-marque:hover { text-decoration: none; }
+  .esp .esp-burger { display: none; }
   @media (max-width: 48rem) {
-    .esp-barre { flex-direction: column; align-items: stretch; padding-top: var(--espace-s); padding-bottom: var(--espace-s); }
-    .esp-burger { display: inline-block; align-self: flex-start; }
-    .esp-menu { display: none; flex-direction: column; gap: var(--espace-s); }
+    .esp-barre { padding-top: var(--espace-s); padding-bottom: var(--espace-s); gap: var(--espace-s); }
+    .esp-marque { flex: 1; min-width: 0; font-size: 1.25rem; }
+    .esp .esp-burger { display: inline-block; }
+    .esp-menu { display: none; width: 100%; flex-direction: column; gap: var(--espace-s); }
     .esp-menu.ouvert { display: flex; }
-    .esp-utilisateur { justify-content: space-between; }
+    .esp-utilisateur { width: 100%; justify-content: space-between; }
   }
 
   .pos { color: var(--positif); }
@@ -154,9 +143,9 @@ const suite = choix && /^[\w-]{1,64}$/.test(choix) ? `?p=${encodeURIComponent(ch
   .liste-doc li:last-child { border-bottom: 1px solid var(--filet); }
   .def { margin: 0; }
   .def div { padding: var(--espace-s) 0; border-top: 1px solid var(--filet); }
-  .def dt { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); }
-  .def dd { margin: var(--espace-xs) 0 0; font-weight: 300; }
+  .def dt { font-size: 0.875rem; color: var(--texte-2); }
+  .def dd { margin: var(--espace-xs) 0 0; }
   .filtres { display: flex; gap: var(--espace); flex-wrap: wrap; margin: var(--espace) 0; }
-  .filtres a { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); border-bottom: 1px solid transparent; }
+  .filtres a { font-size: 0.9375rem; color: var(--texte-2); border-bottom: 1px solid transparent; }
   .filtres a[aria-current='true'] { color: var(--accent-clair); border-bottom-color: var(--accent); }
 </style>

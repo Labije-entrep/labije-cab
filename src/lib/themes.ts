@@ -18,20 +18,11 @@ export interface Theme {
 }
 
 export const THEMES: Theme[] = [
-  { id: 'maison', libelle: 'Maison', description: 'Sombre, marine profond et laiton : le thème d’origine.', fond: '#070a10', marine: '#0d1829', texte: '#e6e1d6', sombre: true },
-  { id: 'nuit', libelle: 'Nuit', description: 'Sombre, noir bleuté et accent bleu.', fond: '#090b11', marine: '#121826', texte: '#e7e9ef', sombre: true },
-  { id: 'foret', libelle: 'Forêt', description: 'Sombre, vert profond et accent feuille.', fond: '#08110d', marine: '#10201a', texte: '#e4e9e0', sombre: true },
-  { id: 'pierre', libelle: 'Pierre', description: 'Sombre, gris chaud et accent grès.', fond: '#161412', marine: '#221f1c', texte: '#ece8e1', sombre: true },
-  { id: 'clair', libelle: 'Clair', description: 'Clair, fond ivoire et accent or foncé.', fond: '#f8f5ef', marine: '#ede8dc', texte: '#1d1b17', sombre: false },
+  { id: 'clair', libelle: 'Clair', description: 'Fond ivoire, bleu canard et touche d’ambre : lumineux et lisible.', fond: '#faf7f0', marine: '#f0ebdf', texte: '#16263a', sombre: false },
+  { id: 'maison', libelle: 'Maison', description: 'Sombre, marine profond et laiton.', fond: '#070a10', marine: '#0d1829', texte: '#e6e1d6', sombre: true },
 ];
 
-export const THEME_DEFAUT = 'maison';
+export const THEME_DEFAUT = 'clair';
 
-/** Un thème connu, ou le thème par défaut : une valeur inconnue en base ne casse jamais une page. */
-/** Le thème d'un NOM connu, ou null : sert à valider un choix venu d'un formulaire (jamais une valeur de couleur). */
-export const themeConnu = (v: unknown): string | null => THEMES.find((t) => t.id === v)?.id ?? null;
-
-/** Le thème de l'espace client : le choix du client s'il est connu, sinon le thème du cabinet, sinon le défaut. */
-export const themeEffectif = (choixClient: unknown, themeCabinet: unknown): string => themeConnu(choixClient) ?? themeValide(themeCabinet);
-
+/** Un thème connu, ou le thème par défaut : une valeur inconnue en base (un ancien thème retiré) ne casse jamais une page. */
 export const themeValide = (v: unknown): string => THEMES.find((t) => t.id === v)?.id ?? THEME_DEFAUT;

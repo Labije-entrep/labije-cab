@@ -2,6 +2,11 @@
 import '../styles/app.css';
 import PiedMarque from '../components/PiedMarque.astro';
 import { attributsCabinet } from '../lib/personnalisation';
+import { themeValide } from '../lib/themes';
+import { urlLogoCabinet } from '../lib/fichiers';
+import { envDe } from '../lib/mail';
+import { modulesDuTenant } from '../lib/modules';
+import { origineDuSite } from '../lib/adresses';
 
 interface Props {
   titre: string;
@@ -9,10 +14,17 @@ interface Props {
   pied?: boolean;
 }
 const { titre, pied = true } = Astro.props;
+// La page de connexion est celle du cabinet. Seule la page des mentions de la plateforme (sans pied) est celle du logiciel.
+const tenant = pied ? Astro.locals.tenant : null;
+const nom = tenant?.nom ?? 'Labije Cab';
+const theme = themeValide(Astro.locals.tenant?.theme);
+const db = tenant ? envDe(Astro.locals).DB : null;
+const logo = tenant ? await urlLogoCabinet(db!, tenant.id) : null;
+const site = tenant && (await modulesDuTenant(db!, tenant.id)).site ? `${origineDuSite(tenant, Astro.url)}/` : null;
 ---
 
 <!doctype html>
-<html lang="fr" data-cabinet-theme={Astro.locals.tenant?.theme ?? 'maison'} {...attributsCabinet(Astro.locals.tenant?.personnalisation, Astro.locals.tenant?.theme ?? 'maison')}>
+<html lang="fr" data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -21,12 +33,16 @@ const { titre, pied = true } = Astro.props;
          formulaire et le contrôle d'origine d'Astro rejette la confirmation (403). same-origin n'envoie
          aucun Referer vers l'extérieur : le jeton de l'URL ne fuit toujours pas. -->
     <meta name="referrer" content="same-origin" />
-    <title>{titre} · Labije Cab</title>
+    <title>{titre} · {nom}</title>
+    {tenant && <link rel="icon" href={logo ?? '/icone-cabinet.svg'} />}
   </head>
   <body>
     <main class="cx">
       <aside class="cx-marque">
-        <a class="cx-logo" href="/">Labije Cab</a>
+        <div>
+          <a class="cx-logo" href={site ?? '/'}>{logo && <img class="logo-cabinet" src={logo} alt="" height="40" />}<span>{nom}</span></a>
+          {site && <p class="cx-retour"><a href={site}>← Retour au site</a></p>}
+        </div>
         <div>
           <span class="etiquette">Espace client</span>
           <p class="cx-accroche">Votre patrimoine, en toute transparence.</p>
@@ -45,16 +61,9 @@ const { titre, pied = true } = Astro.props;
 
 <style is:global>
   /* Couleurs et polices : uniquement les variables de app.css. */
-  body { font-weight: 300; }
+  body { font-weight: 400; }
   .cx h1, .cx h2, .cx h3 { font-family: var(--serif); font-weight: 300; }
   .cx h1 { font-weight: 200; }
-
-  .cx .etiquette {
-    font-family: var(--mono);
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-  }
 
   .cx { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }
   .cx-marque {
@@ -62,7 +71,9 @@ const { titre, pied = true } = Astro.props;
     padding: var(--espace-xl); background: var(--marine);
     border-right: 1px solid var(--filet);
   }
-  .cx-logo { font-family: var(--serif); font-weight: 300; font-size: 1.5rem; color: var(--texte); }
+  .cx-logo { display: inline-flex; align-items: center; gap: var(--espace-s); font-family: var(--serif); font-weight: 300; font-size: 1.5rem; color: var(--texte); }
+  .cx-logo .logo-cabinet { height: 2.5rem; width: auto; }
+  .cx-retour { margin: var(--espace-xs) 0 0; font-size: 0.875rem; }
   .cx-logo:hover { text-decoration: none; }
   .cx-accroche {
     font-family: var(--serif); font-weight: 200; font-size: 2rem; line-height: 1.25;
@@ -76,7 +87,9 @@ const { titre, pied = true } = Astro.props;
   .cx-boite .btn-plein { margin-top: 1.25rem; width: 100%; }
   .cx-note { color: var(--texte-2); font-size: 0.875rem; margin-top: var(--espace); }
   @media (max-width: 52rem) {
-    .cx { grid-template-columns: 1fr; }
-    .cx-marque { gap: var(--espace-l); padding: var(--espace-l) var(--espace); border-right: 0; border-bottom: 1px solid var(--filet); }
+    .cx { grid-template-columns: 1fr; align-content: start; }
+    .cx-mention { display: none; }
+    .cx-accroche { font-size: 1.5rem; }
+    .cx-marque { gap: var(--espace-m); padding: var(--espace-l) var(--espace); border-right: 0; border-bottom: 1px solid var(--filet); }
   }
 </style>

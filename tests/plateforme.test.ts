@@ -22,7 +22,7 @@ const COMPLET = {
 
 // ------------------------------------------------------------------ les jetons de marque
 
-test('jetons : --marque-encre et --marque-rouille existent dans les cinq thèmes (et le repli), avec les couleurs du pack', () => {
+test('jetons : --marque-encre et --marque-rouille existent dans chaque thème (et le repli), avec les couleurs du pack', () => {
   const css = readFileSync('src/styles/app.css', 'utf8');
   const bloc = (t: string) => css.slice(css.indexOf(`:root[data-cabinet-theme="${t}"]`)).split('\n}')[0];
   for (const t of THEMES) {
@@ -32,7 +32,7 @@ test('jetons : --marque-encre et --marque-rouille existent dans les cinq thèmes
     // Un élément graphique secondaire : 3:1 au moins, sur le fond ET sur les surfaces du thème.
     for (const c of [encre, rouille]) for (const f of [t.fond, t.marine]) assert.ok(contraste(c, f) >= 3, `${t.id} ${c} sur ${f}`);
   }
-  assert.match(css.split('\n}')[0], /--marque-encre: #f7f5f1;/, 'le repli (:root) vaut le thème maison');
+  assert.match(css.split('\n}')[0], /--marque-encre: #16242f;/, 'le repli (:root) vaut le thème clair');
 });
 
 test('logos : les quatre SVG du pack sont dans public/marque ; leurs seules couleurs sont celles que le composant remplace par les jetons', () => {

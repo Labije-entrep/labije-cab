@@ -405,3 +405,10 @@ des blocs `:root[data-cabinet-theme]`.
 - **Fait** : un arrêté n'écrit que ce qui a été relu (empreinte `vu`, récapitulatif masqué à la moindre modification, somme en direct, alerte au-delà de 20 %) ; une valeur de liste désactivée reste affichée et ne s'efface plus ; grand titre des pages publiques obligatoire ; confirmation avant les suppressions du gestionnaire ; pas de date future pour un fait accompli ; promotion avec case d'invitation, type et étape mis à jour (marqueur `signe`, migration `0020`), montant du suivi gardé comme estimation jusqu'au premier arrêté ; invitation, suspension et rétablissement depuis la fiche client ; échanges et sujets modifiables ou supprimables ; libellés de l'historique, choix des portefeuilles, dernier trimestre clos proposé.
 - **Vérifié** : `npm test` (292), `npm run check` (0 erreur), `npm run build`, parcours à l'écran sur base locale. **Non vérifié** : envoi réel d'e-mail, retrait de fichier (R2), les cinq thèmes, écran mobile.
 - **Poids** : `dist/_worker.js` ≈ 1860 Ko (`du -sk`) ; envoi 1839 Kio, 378 Kio compressé.
+
+## Recette gérant, lot 2 : identité du cabinet, charte claire, téléphone (08/12/2026)
+
+- Thèmes : « Clair » (ivoire, bleu canard, ambre) devient le défaut, « Maison » reste la seule alternative sombre ; Nuit, Forêt et Pierre sont retirés (migration `0021`). Contrastes vérifiés par `tests/theme.test.ts`.
+- Le client final ne choisit plus son thème (annule la décision du 21/11) : formulaire et route retirés, `utilisateur.theme` n'est plus lu.
+- Nom et logo du cabinet sur l'espace client, la connexion (avec retour au site) et l'espace gestionnaire ; courriels au client signés du cabinet (`src/lib/courriels.ts`). Le pied « Labije Cab » reste (pas de marque blanche).
+- Libellés en minuscules et plus grands ; lien « Aller au contenu » ; icône d'onglet et aperçu de partage ; marges et débordements corrigés à 375 px.
