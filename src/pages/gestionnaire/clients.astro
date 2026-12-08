@@ -44,7 +44,7 @@ const lien = (id: string, suite = '') => `/gestionnaire/viewers/${encodeURICompo
       <div class="defile">
         <table class="table">
           <thead>
-            <tr><th>Nom</th><th class="num">Encours</th><th class="num">Perf. du mois</th><th>Arrêté au</th><th>Accès</th></tr>
+            <tr><th>Nom</th><th class="num">Encours</th><th class="num">Dernière perf.</th><th>Arrêté au</th><th>Accès</th></tr>
           </thead>
           <tbody>
             {clients.map((v) => (
@@ -57,7 +57,7 @@ const lien = (id: string, suite = '') => `/gestionnaire/viewers/${encodeURICompo
                   )}
                   {v.nbEnveloppes === 0 && <>{' '}<a class="perime" href={lien(v.id, '?onglet=arrete')}>aucune enveloppe</a></>}
                 </td>
-                <td class={`num ${teinte(v.perfBp)}`}>{v.perfBp === null ? '—' : signeBp(v.perfBp)}</td>
+                <td class={`num ${teinte(v.perfBp)}`}>{v.perfBp === null ? '—' : signeBp(v.perfBp)}{v.perfBp !== null && v.perfDepuis && <><br /><span class="aide">depuis le {dateCourte(v.perfDepuis)}</span></>}</td>
                 <td class={!v.arrete || v.arrete < seuil ? 'perime' : undefined}>{v.arrete ? dateCourte(v.arrete) : 'Aucun'}</td>
                 <td>{v.actif === 1 ? 'Ouvert' : 'Suspendu'}</td>
               </tr>

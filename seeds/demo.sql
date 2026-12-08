@@ -39,7 +39,7 @@ INSERT INTO liste_valeur (tenant_id, liste, cle, libelle, ordre, actif) VALUES
   ('tnt_demo', 'classe_actif', 'actions', 'Actions', 1, 1),
   ('tnt_demo', 'classe_actif', 'obligations', 'Obligations', 2, 1),
   ('tnt_demo', 'classe_actif', 'immobilier', 'Immobilier', 3, 1),
-  ('tnt_demo', 'classe_actif', 'private_equity', 'Private equity', 4, 1),
+  ('tnt_demo', 'classe_actif', 'private_equity', 'Capital-investissement', 4, 1),
   ('tnt_demo', 'classe_actif', 'liquidites', 'Liquidités', 5, 1),
   ('tnt_demo', 'classe_actif', 'fonds_euros', 'Fonds en euros', 20, 1),
   ('tnt_demo', 'classe_actif', 'monetaire', 'Monétaire', 21, 1),
@@ -242,9 +242,9 @@ INSERT INTO mouvement (id, viewer_id, date, libelle, enveloppe, montant_cents, s
   ('mvt_6', 'usr_claire', '2026-11-10', 'Appel de fonds, capital-investissement', 'Liquidités et capital-investissement', 2500000, 'en_preparation', 1, 1, 'Appel reçu, règlement programmé.');
 
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
-  ('doc_1', 'usr_claire', 'Compte rendu du point d''automne',              'rapport',     '2026-10-15', 'marchand/point-automne-2026.pdf', '2026-10-15T08:30:00Z'),
-  ('doc_2', 'usr_claire', 'Relevé fiscal 2025',                           'fiscal',      '2026-02-20', 'marchand/fiscal-2025.pdf',        '2026-02-20T10:00:00Z'),
-  ('doc_3', 'usr_claire', 'Lettre de mission',                            'contractuel', '2023-11-01', 'marchand/lettre-de-mission.pdf',  '2023-11-01T09:30:00Z');
+  ('doc_1', 'usr_claire', 'Compte rendu du point d''automne',              'rapport',     '2026-10-15', NULL, '2026-10-15T08:30:00Z'),
+  ('doc_2', 'usr_claire', 'Relevé fiscal 2025',                           'fiscal',      '2026-02-20', NULL, '2026-02-20T10:00:00Z'),
+  ('doc_3', 'usr_claire', 'Lettre de mission',                            'contractuel', '2023-11-01', NULL, '2023-11-01T09:30:00Z');
 
 INSERT INTO page_contenu (id, tenant_id, cle, langue, titre, contenu_json, maj_le) VALUES
   ('pc_accueil', 'tnt_demo', 'accueil', 'fr', 'Bienvenue',
@@ -301,7 +301,7 @@ INSERT INTO point (id, portefeuille_id, date, valeur_cents, versements_cumules_c
   ('pt_autre_2', 'pf_autre', '2026-10-31', 20000000, 18000000);
 
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
-  ('doc_autre', 'usr_autre_viewer', 'Rapport Delmas, troisième trimestre 2026', 'rapport', '2026-10-15', 'fabre/rapport-2026-t3.pdf', '2026-10-15T08:30:00Z');
+  ('doc_autre', 'usr_autre_viewer', 'Rapport Delmas, troisième trimestre 2026', 'rapport', '2026-10-15', NULL, '2026-10-15T08:30:00Z');
 
 -- Le second cabinet a les MÊMES listes de référence que le premier (lot 19) : sans elles, on n'y crée ni contact typé, ni sujet, ni rapport, et le
 -- test de cloisonnement ne peut rien viser. Valeurs, terminaux et marqueurs identiques à ceux de `tnt_demo`.
@@ -368,7 +368,7 @@ INSERT INTO echange (id, tenant_id, contact_id, date, type, note, cree_le) VALUE
 
 -- Un rapport de plus pour le second cabinet, dans une autre catégorie que le premier (`doc_autre`). Comme toutes les lignes de ce jeu, il ne pointe vers aucun fichier réel : le téléchargement ne sert pas ici.
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
-  ('doc_autre_2', 'usr_autre_viewer', 'Lettre de mission Delmas', 'reglementaire', '2026-11-02', 'fabre/lettre-de-mission.pdf', '2026-11-02T08:30:00Z');
+  ('doc_autre_2', 'usr_autre_viewer', 'Lettre de mission Delmas', 'reglementaire', '2026-11-02', NULL, '2026-11-02T08:30:00Z');
 
 INSERT INTO page_contenu (id, tenant_id, cle, langue, titre, contenu_json, maj_le) VALUES
   ('pc_autre_accueil', 'tnt_autre', 'accueil', 'fr', 'Cabinet Delmas',

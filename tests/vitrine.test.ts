@@ -39,6 +39,10 @@ test('un message du site crée un prospect à la première étape et une tâche 
   assert.ok(c.etape, 'première étape du parcours');
   const [t] = taches(db, a.id);
   assert.match(t.texte, /^Rappeler/);
+  // La tâche reste courte ; le message entier est dans les échanges de la fiche.
+  assert.ok(!t.texte.includes('piege.example'), t.texte);
+  const [e] = db.tous<{ note: string }>('SELECT note FROM echange WHERE contact_id = ?', c.id);
+  assert.match(e.note, /piege\.example/);
   assert.ok(t.echeance > new Date().toISOString().slice(0, 10), 'à deux jours');
   await envoyer(env, { url: '/contact', hote: a.hote, formulaire: message({ email: 'MARC@exemple.test' }) });
   assert.equal(contacts(db, a.id).length, 1);

@@ -39,6 +39,8 @@ Le code du dépôt, tel quel. Rien n'est réécrit pour être testable.
 
 Les trois tests purs d'origine (`src/lib/*.test.ts`) sont lancés avec les autres.
 
+`finitions.test.ts` : rapport « en préparation », libellé de performance, « Capital-investissement », page de document introuvable.
+
 ## Écarts relevés
 
 Un test marqué `todo` décrit le comportement attendu et échoue aujourd'hui ; il ne fait pas échouer `npm test`. Quand l'écart est

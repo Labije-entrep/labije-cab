@@ -175,6 +175,8 @@ export interface ViewerResume {
   nbEnveloppes: number;
   /** Performance du dernier point contre le précédent (centièmes de point) ; null si non calculable. */
   perfBp: number | null;
+  /** Date du point précédent quand il date de plus d'un mois. */
+  perfDepuis: string | null;
   /** Valeur du dernier point (consolidé) et date de ce point ; null sans point. */
   dernierPoint: { date: string; valeurCents: number } | null;
   /** Renseigné quand le dernier point et la somme des enveloppes ne disent pas la même chose. */
@@ -227,6 +229,7 @@ export async function viewersResumes(db: Base, tenantId: string): Promise<Viewer
       ...r,
       nbEnveloppes: nb_enveloppes,
       perfBp: perfDernierPoint(points),
+      perfDepuis: points.length > 1 && plusDunMois(points[points.length - 2].date, points[points.length - 1].date) ? points[points.length - 2].date : null,
       dernierPoint: dernier ? { date: dernier.date, valeurCents: dernier.valeur_cents } : null,
       divergence: divergencePointEnveloppes(points, nb_enveloppes, r.encours),
     };
@@ -246,6 +249,12 @@ export function perfDernierPoint(points: Point[]): number | null {
     d.valeur_cents,
     d.versements_cumules_cents,
   );
+}
+
+/** Deux points séparés de plus d'un mois civil : leur performance n'est pas « celle du mois ». */
+export function plusDunMois(avant: string, apres: string): boolean {
+  const rang = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+  return rang(apres) - rang(avant) > 1;
 }
 
 /** Performance du mois de chaque point (clé : id du point), contre le point précédent du même portefeuille. */
@@ -1432,8 +1441,9 @@ export async function analyserImport(
     if (!l.viewerId) motifs.push('aucun client avec cette adresse');
     if (!l.enveloppe) motifs.push('enveloppe vide');
     if (!l.ligne) motifs.push('ligne vide');
-    // Le fichier peut porter le libellé affiché (« Private equity ») comme la clé : on range dans la clé.
+    // Le fichier peut porter le libellé affiché (« Capital-investissement ») comme la clé : on range dans la clé. L'ancien nom reste lu.
     l.classe = norm(l.classe);
+    if (l.classe === 'private equity') l.classe = 'private_equity';
     if (!classes.valide(l.classe)) l.classe = classes.options.find(([, nom]) => norm(nom) === l.classe)?.[0] ?? l.classe;
     if (!classes.valide(l.classe)) motifs.push(`classe inconnue (admises : ${classes.options.map(([, nom]) => nom).join(', ')})`);
     l.valorisation_cents = lireEuros(r[4] ?? '');

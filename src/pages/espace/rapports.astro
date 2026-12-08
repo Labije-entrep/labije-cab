@@ -1,12 +1,12 @@
 ---
 import Viewer from '../../layouts/Viewer.astro';
 import Selecteur from '../../components/espace/Selecteur.astro';
-import { documentsDuViewer, portefeuillesDuViewer } from '../../lib/db';
+import { documentsDuViewer, pointsDuViewer, portefeuillesDuViewer } from '../../lib/db';
 import { dateCourte, dateLongue } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { choixPortefeuille, journaliser } from '../../lib/espace';
-import { finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
+import { attenteRapport, libelleTrimestre } from '../../lib/trimestre';
 
 const u = Astro.locals.utilisateur;
 const tenant = Astro.locals.tenant;
@@ -30,14 +30,16 @@ const groupes: { titre: string; docs: typeof documents }[] = [
   ...tous.map((p) => ({ titre: `${p.libelle}${p.archive ? ' (archivé)' : ''}`, docs: documents.filter((d) => d.portefeuille_id === p.id) })),
 ].filter((g) => g.docs.length > 0);
 const lien = (id: string) => `/fichiers/document/${encodeURIComponent(id)}`;
-const prochaineFin = finTrimestre(trimestreDe(new Date()))!;
+const premierPoint = (await pointsDuViewer(DB, tenant.id, u.id, null)).map((p) => p.date).sort()[0] ?? null;
+const attente = attenteRapport(new Date(), premierPoint, trimestriels.map((d) => d.trimestre));
 ---
 <Viewer titre="Mes rapports">
   <h1>Mes rapports</h1>
 
   <section class="bloc">
     <span class="etiquette">Rapports trimestriels</span>
-    {!dernier && <p class="aide">Votre premier rapport apparaîtra ici après le {dateLongue(prochaineFin)}.</p>}
+    {attente.enPreparation && <p class="aide">Votre rapport du {libelleTrimestre(attente.enPreparation)} est en préparation.</p>}
+    {!dernier && !attente.enPreparation && <p class="aide">Votre premier rapport apparaîtra ici après le {dateLongue(attente.apres)}.</p>}
     {dernier && (
       <div class="carte-rapport">
         <div>

@@ -11,7 +11,7 @@ import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { conseillerDe } from '../../lib/rapport';
 import { vitrineDe } from '../../lib/vitrine';
-import { debutTrimestre, finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
+import { attenteRapport, debutTrimestre, finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
 import {
   arrete, choixPortefeuille, courbe as calculerCourbe, indicateurs, journaliser, performances, plusAncien,
   pointsConsolides, repartition, signe, signeBp, teinte,
@@ -65,7 +65,7 @@ const libellePeriode = trimestrePoint && dernierPoint
   : '';
 
 const rapport = documents.filter((d) => d.trimestre && d.cle_fichier).sort((a, b) => (b.trimestre ?? '').localeCompare(a.trimestre ?? ''))[0] ?? null;
-const prochaineFin = finTrimestre(trimestreDe(new Date()))!;
+const attente = attenteRapport(new Date(), points[0]?.date ?? null, documents.filter((d) => d.cle_fichier).map((d) => d.trimestre));
 const suite = pf ? `?p=${encodeURIComponent(pf)}` : '';
 const nouveau = !perf || perf.origine.bp === null;
 // Le portrait déposé dans Mon site, le même que sur le site public.
@@ -107,8 +107,8 @@ const portrait = (await vitrineDe(DB, tenant.id)).photos.portrait;
       </>
     ) : (
       <div>
-        <strong>Votre premier rapport trimestriel apparaîtra ici</strong>
-        <span class="sec petit">Après le {dateLongue(prochaineFin)}.</span>
+        <strong>{attente.enPreparation ? `Votre rapport du ${libelleTrimestre(attente.enPreparation)} est en préparation` : 'Votre premier rapport trimestriel apparaîtra ici'}</strong>
+        <span class="sec petit">{attente.enPreparation ? 'Il apparaîtra ici dès sa mise en ligne.' : `Après le ${dateLongue(attente.apres)}.`}</span>
       </div>
     )}
   </section>
@@ -217,7 +217,7 @@ const portrait = (await vitrineDe(DB, tenant.id)).photos.portrait;
       Les valorisations présentées sont indicatives et ne se substituent pas aux relevés officiels
       des établissements. Les performances passées ne préjugent pas des performances futures.
     </p>
-    <p class="mention">Prochain rapport trimestriel : après le {dateLongue(prochaineFin)}.</p>
+    <p class="mention">{attente.enPreparation ? `Rapport du ${libelleTrimestre(attente.enPreparation)} en préparation.` : `Prochain rapport trimestriel : après le ${dateLongue(attente.apres)}.`}</p>
   </footer>
 </Viewer>
 

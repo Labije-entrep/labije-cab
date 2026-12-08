@@ -168,6 +168,15 @@ const logo = !admin && Astro.locals.tenant ? await urlLogoCabinet(envDe(Astro.lo
   .defile { overflow-x: auto; }
   .table .champ { padding: 0.45rem 0.5rem; min-width: 6rem; }
   .table td.num .champ { text-align: right; }
+  /* Enveloppes et lignes : huit colonnes de saisie, qui ont besoin de plus que la largeur de lecture sur un grand écran. */
+  .grille-saisie .table th, .grille-saisie .table td { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .grille-saisie select.champ { min-width: 11.5rem; }
+  .grille-saisie input[type='date'].champ { min-width: 9.5rem; }
+  .grille-saisie input[name$='_libelle'].champ { min-width: 16rem; }
+  .grille-saisie input[name$='_etab'].champ { min-width: 12rem; }
+  @media (min-width: 80rem) {
+    .grille-saisie { width: min(94vw, 88rem); margin-left: calc(50% - min(47vw, 44rem)); }
+  }
   .actions { margin-top: var(--espace); display: flex; gap: var(--espace); align-items: center; flex-wrap: wrap; }
   .gest .btn, .gest .btn-plein { font-size: 0.875rem; }
   .gest .table .btn { padding: 0.35rem 0.8rem; }

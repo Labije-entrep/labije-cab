@@ -20,7 +20,7 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['actions', 'Actions'],
     ['obligations', 'Obligations'],
     ['immobilier', 'Immobilier'],
-    ['private_equity', 'Private equity'],
+    ['private_equity', 'Capital-investissement'],
     ['liquidites', 'Liquidités'],
     ['fonds_euros', 'Fonds en euros'],
     ['monetaire', 'Monétaire'],

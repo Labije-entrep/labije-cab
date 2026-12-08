@@ -175,7 +175,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
                 ))}
                 <p class="portail-sous portail-aide">La tâche reprend la classe d’actifs, le réel et la cible.</p>
               </>
-            ) : (
+            ) : portail.portefeuilles.some((b) => b.classes.some((c) => c.ecartBp !== null)) && (
               <p class="portail-sous portail-aide">Aucun écart au-delà du seuil de {sansPoints(portail.seuilEcartBp)} points : rien à traiter.</p>
             )}
 
