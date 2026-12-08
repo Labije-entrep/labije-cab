@@ -105,6 +105,8 @@ export interface Indicateurs {
   perfOrigineBp: number | null;
   annee: string | null;
   pvCents: number;
+  /** Au moins une ligne porte une plus-value : sinon elle n'est pas « nulle », elle n'est pas connue. */
+  pvConnue: boolean;
   versementsCents: number | null;
 }
 
@@ -150,7 +152,59 @@ export function indicateurs(points: Point[], enveloppes: Enveloppe[], lignes: Li
     }
     perfOrigineBp = performanceEnchainee(points, 0, fin);
   }
-  return { totalCents, perfBp, perfOrigineBp, annee, pvCents, versementsCents };
+  return { totalCents, perfBp, perfOrigineBp, annee, pvCents, pvConnue: lignes.some((l) => l.pv_cents !== null), versementsCents };
+}
+
+// ---------- Performance par période ----------
+
+export interface Periode {
+  /** Centièmes de point, ou null s'il n'y a pas deux arrêtés pour la calculer. */
+  bp: number | null;
+  /** Date de l'arrêté qui sert de base, et de celui qui clôt la période. */
+  du: string | null;
+  au: string | null;
+  /** Versements nets de la période (variation du cumul), ou null. */
+  versementsCents: number | null;
+  /** Valeur à l'arrêté de base, ou null. */
+  valeurDebutCents: number | null;
+}
+
+const VIDE: Periode = { bp: null, du: null, au: null, versementsCents: null, valeurDebutCents: null };
+
+/**
+ * La période qui commence le `debut` et finit au dernier arrêté jusqu'au `fin`. La base est le dernier arrêté AVANT `debut` ;
+ * à défaut (le suivi a commencé dans la période), le tout premier. Même enchaînement que partout : performanceEnchainee.
+ */
+export function periode(points: Point[], debut: string, fin: string): Periode {
+  let dernier = -1;
+  let base = 0;
+  points.forEach((p, i) => {
+    if (p.date <= fin) dernier = i;
+    if (p.date < debut) base = i;
+  });
+  if (dernier <= base) return VIDE;
+  return {
+    bp: performanceEnchainee(points, base, dernier),
+    du: points[base].date,
+    au: points[dernier].date,
+    versementsCents: points[dernier].versements_cumules_cents - points[base].versements_cumules_cents,
+    valeurDebutCents: points[base].valeur_cents,
+  };
+}
+
+export interface Performances {
+  trimestre: Periode;
+  annee: Periode;
+  origine: Periode;
+}
+
+/** Trimestre, année civile et depuis l'origine, arrêtés au `fin`. `debutTrimestre` : premier jour du trimestre de `fin`. */
+export function performances(points: Point[], debutTrimestre: string, fin: string): Performances {
+  return {
+    trimestre: periode(points, debutTrimestre, fin),
+    annee: periode(points, `${fin.slice(0, 4)}-01-01`, fin),
+    origine: periode(points, '0000-01-01', fin),
+  };
 }
 
 // ---------- Répartition ----------
@@ -204,12 +258,21 @@ function jours(iso: string): number {
   return era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
 }
 
-/** Pas de grille "rond" (en centimes) tel que 4 pas couvrent le maximum. */
-function pasPropre(maxCents: number): number {
-  const brut = Math.max(maxCents, 400) / 4;
+/** Un pas de grille « rond » (en centimes) : environ quatre intervalles sur l'étendue donnée. */
+function pasPropre(etendueCents: number): number {
+  const brut = Math.max(etendueCents, 400) / 4;
   const p = 10 ** Math.floor(Math.log10(brut));
   for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= brut) return Math.ceil(k * p);
   return Math.ceil(10 * p);
+}
+
+/** Un montant d'axe, court : « 1,25 M€ », « 950 k€ », « 500 € ». */
+export function eurosCourt(cents: number): string {
+  const e = Math.round(cents / 100);
+  const court = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+  if (Math.abs(e) >= 1_000_000) return `${court(e / 1_000_000)}\u00a0M€`;
+  if (Math.abs(e) >= 1000) return `${court(e / 1000)}\u00a0k€`;
+  return `${e}\u00a0€`;
 }
 
 export interface Serie {
@@ -217,7 +280,7 @@ export interface Serie {
   couleur: string;
   tirets: boolean;
   d: string;
-  fin: { x: number; yNom: number; yValeur: number; valeur: string };
+  valeur: string;
 }
 export interface Courbe {
   largeur: number;
@@ -225,6 +288,8 @@ export interface Courbe {
   gauche: number;
   droite: number;
   bas: number;
+  /** Vrai si l'axe vertical ne part pas de zéro : l'écran le dit. */
+  tronquee: boolean;
   grille: { y: number; libelle: string }[];
   reperes: { x: number; libelle: string; ancre: 'start' | 'middle' | 'end' }[];
   series: Serie[];
@@ -232,32 +297,65 @@ export interface Courbe {
 
 const N = (x: number) => x.toFixed(2);
 
-export function courbe(points: Point[]): Courbe | null {
+/** Les fins de trimestre comprises entre deux dates ISO, libellées « T3 2026 ». */
+function finsDeTrimestre(de: string, a: string): { date: string; libelle: string }[] {
+  const sortie: { date: string; libelle: string }[] = [];
+  for (let an = Number(de.slice(0, 4)); an <= Number(a.slice(0, 4)); an++) {
+    ['03-31', '06-30', '09-30', '12-31'].forEach((jm, i) => {
+      const date = `${an}-${jm}`;
+      if (date >= de && date <= a) sortie.push({ date, libelle: `T${i + 1} ${an}` });
+    });
+  }
+  return sortie;
+}
+
+/**
+ * La courbe, dessinée à la taille où elle sera vue : « etroite » pour un téléphone (sans défilement), « large » sinon. L'axe vertical
+ * est ajusté aux valeurs ; les dates sont des fins de trimestre, jamais plus qu'il n'en tient.
+ */
+export function courbe(points: Point[], format: 'large' | 'etroite' = 'large'): Courbe | null {
   if (points.length < 2) return null;
-  const W = 720, H = 300, G = 72, D = 130, T = 16, B = 32;
+  const etroite = format === 'etroite';
+  const W = etroite ? 340 : 720;
+  const H = etroite ? 220 : 300;
+  const G = etroite ? 52 : 64;
+  const D = 8;
+  const T = 12;
+  const B = 28;
   const pw = W - G - D;
   const ph = H - T - B;
-  const j0 = jours(points[0].date);
-  const j1 = jours(points[points.length - 1].date);
+  const premier = points[0].date;
+  const dernier = points[points.length - 1].date;
+  const j0 = jours(premier);
+  const j1 = jours(dernier);
   if (j1 <= j0) return null;
 
-  const maxCents = Math.max(...points.map((p) => Math.max(p.valeur_cents, p.versements_cumules_cents)));
-  const pas = pasPropre(maxCents);
-  const haut = pas * 4;
+  const montants = points.flatMap((p) => [p.valeur_cents, p.versements_cumules_cents]);
+  const min = Math.min(...montants);
+  const max = Math.max(...montants);
+  const pas = pasPropre(max - min || max);
+  let bas = Math.floor(min / pas) * pas;
+  const haut = Math.max(Math.ceil(max / pas) * pas, bas + pas);
+  // Près de zéro, on part de zéro : tronquer n'apporterait rien.
+  if (bas > 0 && bas < haut / 4) bas = 0;
 
   const x = (iso: string) => G + ((jours(iso) - j0) / (j1 - j0)) * pw;
-  const y = (cents: number) => T + ph - (cents / haut) * ph;
+  const y = (cents: number) => T + ph - ((cents - bas) / (haut - bas)) * ph;
 
-  const grille = [1, 2, 3, 4].map((i) => ({ y: y(pas * i), libelle: euros(pas * i) }));
+  const grille: { y: number; libelle: string }[] = [];
+  for (let v = bas; v <= haut; v += pas) grille.push({ y: y(v), libelle: eurosCourt(v) });
 
-  const idx = [0, Math.round((points.length - 1) / 3), Math.round(((points.length - 1) * 2) / 3), points.length - 1];
-  const reperes = idx.map((i, k) => ({
-    x: x(points[i].date),
-    libelle: moisAn(points[i].date),
-    ancre: (k === 0 ? 'start' : k === 3 ? 'end' : 'middle') as 'start' | 'middle' | 'end',
-  }));
+  const maxReperes = etroite ? 3 : 6;
+  let marques = finsDeTrimestre(premier, dernier);
+  if (marques.length === 0) marques = [{ date: premier, libelle: moisAn(premier) }, { date: dernier, libelle: moisAn(dernier) }];
+  const saut = Math.ceil(marques.length / maxReperes);
+  const gardees = marques.filter((_, i) => (marques.length - 1 - i) % saut === 0);
+  const reperes = gardees.map((m) => {
+    const px = x(m.date);
+    return { x: px, libelle: m.libelle, ancre: (px < G + 24 ? 'start' : px > W - 40 ? 'end' : 'middle') as 'start' | 'middle' | 'end' };
+  });
 
-  const dernier = points[points.length - 1];
+  const fin = points[points.length - 1];
   const defs = [
     { nom: 'Valorisation', couleur: 'var(--courbe-valeur)', tirets: false, val: (p: Point) => p.valeur_cents },
     { nom: 'Versements cumulés', couleur: 'var(--courbe-versements)', tirets: true, val: (p: Point) => p.versements_cumules_cents },
@@ -267,23 +365,8 @@ export function courbe(points: Point[]): Courbe | null {
     couleur: s.couleur,
     tirets: s.tirets,
     d: points.map((p, i) => `${i === 0 ? 'M' : 'L'}${N(x(p.date))} ${N(y(s.val(p)))}`).join(' '),
-    fin: { x: x(dernier.date), yNom: 0, yValeur: y(s.val(dernier)), valeur: euros(s.val(dernier)) },
+    valeur: euros(s.val(fin)),
   }));
 
-  // Étiquettes de fin : au moins 30 px d'écart pour qu'elles ne se chevauchent pas.
-  const [a, b] = series;
-  const ecart = Math.abs(a.fin.yValeur - b.fin.yValeur);
-  if (ecart < 30) {
-    const delta = (30 - ecart) / 2;
-    const hautS = a.fin.yValeur <= b.fin.yValeur ? a : b;
-    const basS = hautS === a ? b : a;
-    hautS.fin.yValeur -= delta;
-    basS.fin.yValeur += delta;
-  }
-  for (const s of series) {
-    s.fin.yValeur = Math.min(Math.max(s.fin.yValeur, T + 16), T + ph);
-    s.fin.yNom = s.fin.yValeur - 14;
-  }
-
-  return { largeur: W, hauteur: H, gauche: G, droite: W - D, bas: T + ph, grille, reperes, series };
+  return { largeur: W, hauteur: H, gauche: G, droite: W - D, bas: T + ph, tronquee: bas > 0, grille, reperes, series };
 }

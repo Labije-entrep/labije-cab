@@ -4,17 +4,19 @@ import { cleDocument, corpsTropGros, deposer, lireDepot, supprimer } from '../..
 import { garde, introuvable } from '../../../lib/passerelle';
 import { GESTION_ECRIT } from '../../../lib/roles';
 import { envDe } from '../../../lib/mail';
-import { cleTrimestre, finTrimestre, libelleTrimestre, lireTrimestre } from '../../../lib/trimestre';
+import { cleTrimestre, finTrimestre, lireTrimestre } from '../../../lib/trimestre';
+import { CATEGORIE_TRIMESTRIEL, prevenirClient, requeteRemise, titreRapport } from '../../../lib/rapport';
+import { viewerDuTenant } from '../../../lib/gestion';
+import { origineDeLEspace } from '../../../lib/adresses';
 
 export const prerender = false;
 
-/** La catégorie des rapports trimestriels : propre à cette fonction, hors de la liste modifiable `categorie_doc`. */
-export const CATEGORIE_TRIMESTRIEL = 'trimestriel';
 
 /**
  * Dépôt du rapport trimestriel d'un viewer du cabinet (adresse : ?viewer_id= ; formulaire multipart : periode (« AAAA-Tn »), fichier).
  * Un seul rapport par viewer et par trimestre : un nouveau dépôt remplace l'ancien (ligne et objet). Le rapport vaut pour tout le
  * dossier ; sa date est le dernier jour du trimestre. PDF seulement, 10 Mo au plus, type vérifié sur le contenu.
+ * Le dépôt entre au journal des remises ; `prevenir=1` annonce le rapport au client par e-mail.
  */
 export const POST: APIRoute = async (ctx) => {
   const g = garde(ctx, GESTION_ECRIT);
@@ -42,15 +44,25 @@ export const POST: APIRoute = async (ctx) => {
       .all<{ id: string; cle_fichier: string | null }>()
   ).results;
 
+  const viewer = await viewerDuTenant(g.db, g.tenant.id, viewerId);
+  if (!viewer) return introuvable();
   const cle = cleDocument(g.tenant.id, depot.type);
+  const documentId = crypto.randomUUID();
+  const remiseId = crypto.randomUUID();
+  const maintenant = new Date().toISOString();
   await deposer(env.FICHIERS, cle, depot);
   try {
-    await g.db
-      .prepare(
-        'INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le, portefeuille_id, trimestre) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
-      )
-      .bind(crypto.randomUUID(), viewerId, `Rapport trimestriel ${libelleTrimestre(trimestre)}`, CATEGORIE_TRIMESTRIEL, date, cle, new Date().toISOString(), trimestre)
-      .run();
+    await g.db.batch([
+      g.db
+        .prepare(
+          'INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le, portefeuille_id, trimestre) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+        )
+        .bind(documentId, viewerId, titreRapport(trimestre), CATEGORIE_TRIMESTRIEL, date, cle, maintenant, trimestre),
+      requeteRemise(g.db, {
+        id: remiseId, viewer_id: viewerId, document_id: documentId, titre: titreRapport(trimestre), trimestre, origine: 'depot',
+        publie_le: maintenant, publie_par: g.utilisateur.id, destinataire: viewer.email,
+      }),
+    ]);
   } catch (e) {
     await supprimer(env.FICHIERS, g.tenant.id, cle); // pas d'objet orphelin
     throw e;
@@ -60,5 +72,10 @@ export const POST: APIRoute = async (ctx) => {
     await g.db.prepare('DELETE FROM document WHERE id = ? AND viewer_id = ?').bind(a.id, viewerId).run();
     await supprimer(env.FICHIERS, g.tenant.id, a.cle_fichier);
   }
-  return retour(anciens.length > 0 ? 'ok=trimestre_remplace' : 'ok=trimestre');
+  let courriel = '';
+  if (f.get('prevenir') === '1') {
+    const envoye = await prevenirClient(ctx.locals, `${origineDeLEspace(g.tenant, ctx.url)}/connexion`, g.tenant, viewer, { id: remiseId, trimestre });
+    courriel = envoye ? '&courriel=envoye' : '&courriel=echec';
+  }
+  return retour(`${anciens.length > 0 ? 'ok=trimestre_remplace' : 'ok=trimestre'}${courriel}`);
 };

@@ -129,11 +129,54 @@ export async function deposer(bucket: Bucket, cle: string, depot: Depot): Promis
 
 /** Supprime un objet du locataire. Une clé d'un autre locataire n'est jamais touchée. */
 export async function supprimer(bucket: Bucket, tenantId: string, cle: string | null | undefined): Promise<void> {
-  if (cle && cleDuTenant(cle, tenantId)) await bucket.delete(cle);
+  if (bucket && cle && cleDuTenant(cle, tenantId)) await bucket.delete(cle);
 }
 
 const nomSur = (titre: string): string =>
   (titre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'fichier');
+
+/** Un PDF tenu en base (rapport fabriqué) : servi en téléchargement, comme un objet du bucket. */
+export function servirPdf(octets: Uint8Array, titre: string): Response {
+  return new Response(octets as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Length': String(octets.byteLength),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="${nomSur(titre)}.pdf"`,
+    },
+  });
+}
+
+const pageSimple = (statut: number, titre: string, corps: string): Response =>
+  new Response(
+    `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<meta name="robots" content="noindex"><title>${titre}</title></head>` +
+      `<body style="font-family: system-ui, sans-serif; max-width: 34rem; margin: 4rem auto; padding: 0 1.5rem; line-height: 1.6">` +
+      `<h1 style="font-weight: 300">${titre}</h1>${corps}</body></html>`,
+    { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } },
+  );
+
+/** Un déploiement sans stockage de fichiers (la démonstration) le dit au lieu d'échouer. */
+export function pageSansStockage(): Response {
+  return pageSimple(
+    503,
+    'Les fichiers ne sont pas disponibles ici',
+    '<p>Cette démonstration n’enregistre aucun fichier : le dépôt et le téléchargement de PDF et de logos n’y fonctionnent pas. Rien n’a été modifié.</p>' +
+      '<p>Les rapports trimestriels fabriqués par le cabinet restent consultables.</p><p>Utilisez le bouton « Précédent » de votre navigateur pour revenir.</p>',
+  );
+}
+
+/** Un document absent, étranger ou sans fichier : la même page pour tous, avec le chemin du retour. */
+export function pageDocumentIntrouvable(retour: string): Response {
+  return pageSimple(
+    404,
+    'Document introuvable',
+    '<p>Ce document n’est pas, ou n’est plus, disponible. Votre conseiller peut vous le transmettre à nouveau.</p>' +
+      `<p><a href="${retour}">Revenir à vos documents</a></p>`,
+  );
+}
 
 export interface OptionsServir {
   /** Téléchargement (rapport) ou affichage (logo). */

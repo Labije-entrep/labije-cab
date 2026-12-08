@@ -31,6 +31,9 @@ const REQUETES: string[] = [
   // Le journal de consultation (lot 01) est celui des viewers : il part avec eux, ses clés étrangères l'exigent.
   `DELETE FROM consultation WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM mouvement WHERE viewer_id IN ${DU_LOCATAIRE}`,
+  `DELETE FROM rapport_brouillon WHERE viewer_id IN ${DU_LOCATAIRE}`,
+  `DELETE FROM rapport_remis WHERE viewer_id IN ${DU_LOCATAIRE}`,
+  `DELETE FROM document_contenu WHERE document_id IN (SELECT id FROM document WHERE viewer_id IN ${DU_LOCATAIRE})`,
   `DELETE FROM document WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM honoraire WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM point WHERE portefeuille_id IN ${DES_PORTEFEUILLES}`,

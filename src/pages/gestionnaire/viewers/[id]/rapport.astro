@@ -1,0 +1,151 @@
+---
+export const prerender = false;
+// Le rapport trimestriel d'un client : les chiffres viennent des arrêtés, le conseiller ajoute son mot, relit le PDF puis publie.
+import Gestion from '../../../../layouts/Gestion.astro';
+import { contexte, viewerDuTenant, texte } from '../../../../lib/gestion';
+import { envDe } from '../../../../lib/mail';
+import { euros, dateCourte } from '../../../../lib/format';
+import { signe, signeBp } from '../../../../lib/espace';
+import { origineDeLEspace } from '../../../../lib/adresses';
+import { courrielRapport } from '../../../../lib/courriels';
+import { cleTrimestre, dernierTrimestreClos, libelleTrimestre, lireTrimestre, trimestresProposes } from '../../../../lib/trimestre';
+import {
+  LIMITE_COMMENTAIRE, brouillonRapport, empreinteRapport, enregistrerBrouillon, logoPour, pdfDe, preparerRapport, prevenirClient,
+  publierRapport, remisesDuViewer,
+} from '../../../../lib/rapport';
+
+const c = contexte(Astro);
+if (c instanceof Response) return c;
+const { db, tenant } = c;
+const viewer = await viewerDuTenant(db, tenant.id, Astro.params.id ?? '');
+if (!viewer) return new Response('Client introuvable', { status: 404 });
+
+const valide = (v: string | null): string | null => {
+  const l = lireTrimestre(v);
+  return l ? cleTrimestre(l.annee, l.trimestre) : null;
+};
+const base = `/gestionnaire/viewers/${encodeURIComponent(viewer.id)}`;
+const ici = `${base}/rapport`;
+const connexion = `${origineDeLEspace(tenant, Astro.url)}/connexion`;
+let trimestre = valide(Astro.url.searchParams.get('periode')) ?? dernierTrimestreClos(new Date());
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  trimestre = valide(texte(f.get('periode'), 10)) ?? trimestre;
+  const action = texte(f.get('action'), 20);
+  const retour = (code: string) => Astro.redirect(`${ici}?periode=${trimestre}&ok=${code}`, 303);
+  if (action === 'brouillon') {
+    await enregistrerBrouillon(db, viewer.id, trimestre, String(f.get('commentaire') ?? ''));
+    return retour('brouillon');
+  }
+  if (action === 'publier') {
+    const prep = await preparerRapport(db, tenant, viewer, trimestre, await brouillonRapport(db, viewer.id, trimestre));
+    if (!prep || prep.bloquant) return retour('bloque');
+    // Seul ce qui a été montré est publié : un arrêté saisi entre-temps oblige à relire.
+    if (texte(f.get('vu'), 64) !== (await empreinteRapport(prep.donnees))) return retour('modifie');
+    const bucket = envDe(Astro.locals).FICHIERS;
+    const pdf = await pdfDe(prep.donnees, tenant, await logoPour(db, bucket, tenant.id));
+    const { remiseId } = await publierRapport(db, bucket, tenant, viewer, prep.donnees, pdf, c.utilisateur.id);
+    let courriel = '';
+    if (f.get('prevenir') === '1') {
+      courriel = (await prevenirClient(Astro.locals, connexion, tenant, viewer, { id: remiseId, trimestre })) ? '&courriel=envoye' : '&courriel=echec';
+    }
+    return Astro.redirect(`${base}?onglet=rapports&ok=publie${courriel}`, 303);
+  }
+}
+
+const commentaire = await brouillonRapport(db, viewer.id, trimestre);
+const prep = (await preparerRapport(db, tenant, viewer, trimestre, commentaire))!;
+const d = prep.donnees;
+const empreinte = await empreinteRapport(d);
+const publie = (await remisesDuViewer(db, viewer.id)).find((r) => r.trimestre === trimestre) ?? null;
+const message = courrielRapport({ cabinet: tenant.nom, nom: viewer.nom, trimestre: libelleTrimestre(trimestre), connexion, conseiller: d.conseiller.nom });
+const chiffre = (bp: number | null) => (bp === null ? 'non calculable' : signeBp(bp));
+const ok = Astro.url.searchParams.get('ok');
+const lectureSeule = c.utilisateur.role === 'lecture';
+---
+<Gestion titre={`Rapport trimestriel · ${viewer.nom}`}>
+  <p><a href={`${base}?onglet=rapports`}>← Documents de {viewer.nom}</a></p>
+  <h1>Rapport trimestriel · {viewer.nom}</h1>
+
+  {ok === 'brouillon' && <p class="info" role="status">Brouillon enregistré. Le client ne le voit pas.</p>}
+  {ok === 'modifie' && <p class="info alerte" role="alert">Les chiffres ou le texte ont changé depuis votre relecture : rien n’a été publié. Relisez, puis publiez.</p>}
+  {ok === 'bloque' && <p class="info alerte" role="alert">Rien n’a été publié : il manque un arrêté dans le trimestre.</p>}
+
+  <form method="get" class="actions periode">
+    <label class="etiquette" for="periode">Trimestre</label>
+    <select class="champ" id="periode" name="periode">
+      {trimestresProposes(new Date()).map((k) => <option value={k} selected={k === trimestre}>{libelleTrimestre(k)}</option>)}
+    </select>
+    <button class="btn" type="submit">Afficher</button>
+  </form>
+
+  {publie && <p class="info">Un rapport est déjà en ligne pour ce trimestre (publié le {dateCourte(publie.publie_le)}). Publier à nouveau le remplacera.</p>}
+  {prep.bloquant && <p class="info alerte" role="alert">{prep.bloquant} <a href={`${base}?onglet=arrete`}>Saisir un arrêté</a></p>}
+  {prep.avertissements.map((a) => <p class="info alerte">{a}</p>)}
+
+  <h2>1. Les chiffres</h2>
+  <p class="aide">Tirés de vos arrêtés, honoraires et mouvements. Ce qui manque n’apparaît pas dans le rapport.</p>
+  <dl class="chiffres-rapport">
+    <div><dt>Valeur {d.arreteLe ? `au ${dateCourte(d.arreteLe)}` : ''}</dt><dd>{d.valeurCents === null ? 'aucun arrêté' : euros(d.valeurCents)}</dd></div>
+    <div><dt>Performance du trimestre</dt><dd>{chiffre(d.perf.trimestre.bp)}</dd></div>
+    <div><dt>Depuis le début de l’année</dt><dd>{chiffre(d.perf.annee.bp)}</dd></div>
+    <div><dt>Depuis l’origine</dt><dd>{chiffre(d.perf.origine.bp)}</dd></div>
+    <div><dt>Versements et retraits du trimestre</dt><dd>{d.perf.trimestre.versementsCents === null ? '—' : signe(d.perf.trimestre.versementsCents)}</dd></div>
+    <div><dt>Honoraires prélevés sur le trimestre</dt><dd>{euros(d.honoraires.reduce((s, h) => s + h.montantCents, 0))}</dd></div>
+    <div><dt>Opérations réalisées / en cours</dt><dd>{d.realises.length} / {d.enCours.length}</dd></div>
+    <div><dt>Liquidités disponibles</dt><dd>{d.liquiditesCents === null ? 'non renseignées' : euros(d.liquiditesCents)}</dd></div>
+  </dl>
+
+  <h2>2. Votre mot</h2>
+  <form method="post">
+    <input type="hidden" name="action" value="brouillon" />
+    <input type="hidden" name="periode" value={trimestre} />
+    <label class="etiquette" for="commentaire">Le mot de votre conseiller (facultatif)</label>
+    <textarea class="champ" id="commentaire" name="commentaire" rows="9" maxlength={LIMITE_COMMENTAIRE}>{commentaire}</textarea>
+    <p class="aide">Ce qui s’est passé, pourquoi la répartition s’écarte de la cible, ce que vous proposez.</p>
+    {!lectureSeule && <div class="actions"><button class="btn" type="submit">Enregistrer le brouillon</button></div>}
+  </form>
+
+  <h2>3. Relire, puis publier</h2>
+  <div class="actions"><a class="btn" href={`${ici}.pdf?periode=${trimestre}`}>Relire le PDF</a></div>
+  {!lectureSeule && (
+    <form method="post" data-confirmer={`Publier le rapport du ${libelleTrimestre(trimestre)} pour ${viewer.nom} ? Il apparaîtra aussitôt dans son espace.`}>
+      <input type="hidden" name="action" value="publier" />
+      <input type="hidden" name="periode" value={trimestre} />
+      <input type="hidden" name="vu" value={empreinte} />
+      <label class="case"><input type="checkbox" name="prevenir" value="1" checked /> Prévenir {viewer.nom} par e-mail ({viewer.email})</label>
+      <details class="apercu-courriel">
+        <summary>Voir le message</summary>
+        <p><strong>{message.sujet}</strong></p>
+        <pre>{message.texte}</pre>
+      </details>
+      <p class="aide" id="a-enregistrer" hidden role="status">Enregistrez le brouillon avant de publier.</p>
+      <div class="actions"><button class="btn-plein" type="submit" id="publier" disabled={!!prep.bloquant}>Publier le rapport</button></div>
+    </form>
+  )}
+  <script is:inline nonce={Astro.locals.nonce}>
+    // Un texte modifié mais pas enregistré ne part pas : on le dit avant. Enfermé dans une fonction : la page a d'autres scripts.
+    (function () {
+      var texte = document.getElementById('commentaire'), publier = document.getElementById('publier');
+      if (texte && publier) texte.addEventListener('input', function () {
+        publier.disabled = true;
+        document.getElementById('a-enregistrer').hidden = false;
+      });
+    })();
+  </script>
+</Gestion>
+
+<style>
+  .chiffres-rapport { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--espace-s) var(--espace); margin: var(--espace) 0 var(--espace-l); }
+  .chiffres-rapport div { border-top: 1px solid var(--filet); padding-top: var(--espace-xs); }
+  .chiffres-rapport dt { font-size: 0.875rem; color: var(--texte-2); }
+  .chiffres-rapport dd { margin: 0; font-size: 1.25rem; }
+  textarea.champ { width: 100%; max-width: 40rem; }
+  .case { display: flex; gap: var(--espace-xs); align-items: center; margin: var(--espace-s) 0; }
+  .apercu-courriel pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--sans); font-size: 0.875rem; color: var(--texte-2); max-width: 40rem; }
+  h2 { margin-top: var(--espace-l); }
+  .periode { align-items: center; margin-bottom: var(--espace); }
+  .periode .etiquette { margin: 0; }
+  .periode select { width: auto; min-width: 14rem; }
+</style>

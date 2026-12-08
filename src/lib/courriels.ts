@@ -45,3 +45,20 @@ Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.
 ${cabinet}`,
   };
 }
+
+/** L'annonce d'un rapport trimestriel publié. Aucun lien de connexion à usage unique ici : il serait expiré à la lecture. */
+export function courrielRapport(o: { cabinet: string; nom: string; trimestre: string; connexion: string; conseiller?: string | null }): Courriel {
+  const cabinet = uneLigne(o.cabinet);
+  return {
+    sujet: `${cabinet} : votre rapport du ${o.trimestre}`,
+    texte: `Bonjour ${uneLigne(o.nom)},
+
+Votre rapport du ${o.trimestre} est disponible dans votre espace client.
+
+Pour le lire, connectez-vous ici : ${o.connexion}
+
+Aucun mot de passe n'est nécessaire : un lien de connexion vous est envoyé par e-mail.
+
+${signature(cabinet, o.conseiller)}`,
+  };
+}

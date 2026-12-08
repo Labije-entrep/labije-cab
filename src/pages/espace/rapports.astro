@@ -1,12 +1,12 @@
 ---
 import Viewer from '../../layouts/Viewer.astro';
 import Selecteur from '../../components/espace/Selecteur.astro';
-import { documentsDuViewer, ficheDuViewer, portefeuillesDuViewer } from '../../lib/db';
-import { dateCourte, dateLongue, euros, texteOuDate } from '../../lib/format';
+import { documentsDuViewer, portefeuillesDuViewer } from '../../lib/db';
+import { dateCourte, dateLongue } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { choixPortefeuille, journaliser } from '../../lib/espace';
-import { libelleTrimestre } from '../../lib/trimestre';
+import { finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
 
 const u = Astro.locals.utilisateur;
 const tenant = Astro.locals.tenant;
@@ -14,93 +14,68 @@ if (!u || !tenant) return Astro.redirect('/connexion');
 const { DB } = envDe(Astro.locals);
 await journaliser(DB, u.id, Astro.url.pathname);
 
-// La fiche est celle du client. Les rapports se rangent par entité : ceux du dossier entier d'abord, puis un groupe par
-// portefeuille. Sur un portefeuille choisi (?p=), on ne garde que ses rapports et ceux du dossier entier. Un portefeuille
-// archivé n'est plus proposé par le sélecteur, mais ses rapports restent consultables sous son nom, sur « Tout ».
+// Les rapports trimestriels valent pour tout le dossier. Les autres documents se rangent par entité : ceux du dossier entier d'abord,
+// puis un groupe par portefeuille. Sur un portefeuille choisi (?p=), on ne garde que les siens et ceux du dossier entier. Un portefeuille
+// archivé n'est plus proposé par le sélecteur, mais ses documents restent consultables sous son nom, sur « Tout ».
 const portefeuilles = await portefeuillesDuViewer(DB, tenant.id, u.id);
 const choix = choixPortefeuille(portefeuilles, Astro.url.searchParams.get('p'));
-const [fiche, tousDocuments, tous] = await Promise.all([
-  ficheDuViewer(DB, tenant.id, u.id), documentsDuViewer(DB, u.id), portefeuillesDuViewer(DB, tenant.id, u.id, true),
-]);
+const [tousDocuments, tous] = await Promise.all([documentsDuViewer(DB, u.id), portefeuillesDuViewer(DB, tenant.id, u.id, true)]);
 const nomCategorie = (await libellesDe(DB, tenant.id, 'categorie_doc')).lire;
 const choisi = choix.portefeuille?.id ?? null;
-// Les rapports trimestriels ont leur encart, hors du choix de portefeuille : ils valent pour tout le dossier. Du plus récent au plus ancien.
 const trimestriels = tousDocuments.filter((d) => d.trimestre && d.cle_fichier).sort((a, b) => (b.trimestre ?? '').localeCompare(a.trimestre ?? ''));
-const [dernierTrimestriel, ...anciensTrimestriels] = trimestriels;
+const [dernier, ...anciens] = trimestriels;
 const documents = tousDocuments.filter((d) => !d.trimestre && (choisi === null || d.portefeuille_id === null || d.portefeuille_id === choisi));
 const groupes: { titre: string; docs: typeof documents }[] = [
   { titre: 'Tout le dossier', docs: documents.filter((d) => d.portefeuille_id === null) },
   ...tous.map((p) => ({ titre: `${p.libelle}${p.archive ? ' (archivé)' : ''}`, docs: documents.filter((d) => d.portefeuille_id === p.id) })),
 ].filter((g) => g.docs.length > 0);
-
-const lignes: [string, string | null][] = fiche
-  ? [
-      ['Profil', fiche.profil_risque ? `${fiche.profil_risque}${fiche.profil_note !== null ? ` (note ${fiche.profil_note})` : ''}` : null],
-      ['Horizon', fiche.horizon ? texteOuDate(fiche.horizon) : null],
-      ['Perte maximale acceptée', fiche.perte_max_cents !== null ? euros(fiche.perte_max_cents) : null],
-      ['Liquidité à préserver', fiche.liquidite_cents !== null ? euros(fiche.liquidite_cents) : null],
-      ['Règle de rééquilibrage', fiche.regle_reequilibrage],
-      ['Motif', fiche.allocation_motif],
-    ]
-  : [];
+const lien = (id: string) => `/fichiers/document/${encodeURIComponent(id)}`;
+const prochaineFin = finTrimestre(trimestreDe(new Date()))!;
 ---
-<Viewer titre="Stratégie et rapports">
-  <h1>Stratégie et rapports</h1>
-  <Selecteur portefeuilles={portefeuilles} choisi={choix.portefeuille?.id ?? null} afficher={choix.selecteur} />
+<Viewer titre="Mes rapports">
+  <h1>Mes rapports</h1>
 
-  <div class="tb">
-    <section>
-      <span class="etiquette">Note d'allocation en vigueur</span>
-      {fiche?.allocation_signee_le && <p class="laiton">Signée le {dateLongue(fiche.allocation_signee_le)}</p>}
-      {lignes.length === 0 && <p class="aide">Aucune note d'allocation n'est encore disponible.</p>}
-      <dl class="def">
-        {lignes.map(([nom, valeur]) => (
-          <div><dt>{nom}</dt><dd>{valeur ?? '—'}</dd></div>
+  <section class="bloc">
+    <span class="etiquette">Rapports trimestriels</span>
+    {!dernier && <p class="aide">Votre premier rapport apparaîtra ici après le {dateLongue(prochaineFin)}.</p>}
+    {dernier && (
+      <div class="carte-rapport">
+        <div>
+          <strong>{libelleTrimestre(dernier.trimestre ?? '')}</strong>
+          <span class="sec petit">Mis en ligne le {dateCourte((dernier.envoye_le ?? dernier.date).slice(0, 10))}</span>
+        </div>
+        <a class="btn-plein" href={lien(dernier.id)}>Lire le rapport (PDF)</a>
+      </div>
+    )}
+    {anciens.length > 0 && (
+      <ul class="liste-doc">
+        {anciens.map((d) => (
+          <li><a href={lien(d.id)}>{libelleTrimestre(d.trimestre ?? '')}</a><br /><span class="sec petit">Mis en ligne le {dateCourte((d.envoye_le ?? d.date).slice(0, 10))}</span></li>
         ))}
-      </dl>
-    </section>
+      </ul>
+    )}
+  </section>
 
-    <aside class="tb-lateral">
-      <span class="etiquette">Rapport trimestriel</span>
-      {!dernierTrimestriel && <p class="aide">Aucun rapport trimestriel n'est encore disponible.</p>}
-      {dernierTrimestriel && (
-        <p class="rapport-trim">
-          <strong>{libelleTrimestre(dernierTrimestriel.trimestre ?? '')}</strong><br />
-          <span class="sec num">Mis en ligne le {dateCourte((dernierTrimestriel.envoye_le ?? dernierTrimestriel.date).slice(0, 10))}</span><br />
-          <a class="btn" href={`/fichiers/document/${encodeURIComponent(dernierTrimestriel.id)}`}>Télécharger le PDF</a>
-        </p>
-      )}
-      {anciensTrimestriels.length > 0 && (
-        <details>
-          <summary class="aide">Trimestres précédents</summary>
-          <ul class="liste-doc">
-            {anciensTrimestriels.map((d) => (
-              <li><a href={`/fichiers/document/${encodeURIComponent(d.id)}`}>{libelleTrimestre(d.trimestre ?? '')}</a></li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      <span class="etiquette" style="margin-top: var(--espace)">Documents</span>
-      {documents.length === 0 && <p class="aide">Aucun document.</p>}
-      {groupes.map((g) => (
-        <>
-          <h3 class="doc-entite">{g.titre}</h3>
-          <ul class="liste-doc">
-            {g.docs.map((d) => (
-              <li>
-                {d.cle_fichier ? <a href={`/fichiers/document/${encodeURIComponent(d.id)}`}>{d.titre}</a> : d.titre}<br />
-                <span class="sec num">{nomCategorie(d.categorie)} · {dateCourte(d.date)}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ))}
-    </aside>
-  </div>
+  <section class="bloc">
+    <span class="etiquette">Autres documents</span>
+    <Selecteur portefeuilles={portefeuilles} choisi={choisi} afficher={choix.selecteur} />
+    {documents.length === 0 && <p class="aide">Aucun document.</p>}
+    {groupes.map((g) => (
+      <>
+        {(groupes.length > 1 || g.titre !== 'Tout le dossier') && <h3 class="doc-entite">{g.titre}</h3>}
+        <ul class="liste-doc">
+          {g.docs.map((d) => (
+            <li>
+              {d.cle_fichier ? <a href={lien(d.id)}>{d.titre}</a> : d.titre}<br />
+              <span class="sec petit">{nomCategorie(d.categorie)} · {dateCourte(d.date)}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    ))}
+  </section>
 </Viewer>
 
 <style is:global>
-  .rapport-trim { margin: 0 0 var(--espace-xs); line-height: 1.7; }
   .doc-entite { font-family: var(--mono); font-weight: 400; font-size: 0.8125rem; letter-spacing: 0.01em; color: var(--texte-2); margin: var(--espace) 0 var(--espace-xs); }
 </style>

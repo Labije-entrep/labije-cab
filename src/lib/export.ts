@@ -220,6 +220,8 @@ const TABLES_LOCATAIRE: [string, string][] = [
   ['point', 'SELECT t.* FROM point t JOIN portefeuille p ON p.id = t.portefeuille_id WHERE p.tenant_id = ?'],
   ['mouvement', 'SELECT m.* FROM mouvement m JOIN utilisateur u ON u.id = m.viewer_id WHERE u.tenant_id = ?'],
   ['document', 'SELECT d.* FROM document d JOIN utilisateur u ON u.id = d.viewer_id WHERE u.tenant_id = ?'],
+  ['rapport_brouillon', 'SELECT b.* FROM rapport_brouillon b JOIN utilisateur u ON u.id = b.viewer_id WHERE u.tenant_id = ?'],
+  ['rapport_remis', 'SELECT r.* FROM rapport_remis r JOIN utilisateur u ON u.id = r.viewer_id WHERE u.tenant_id = ?'],
   ['honoraire', 'SELECT h.* FROM honoraire h JOIN utilisateur u ON u.id = h.viewer_id WHERE u.tenant_id = ?'],
   ['consultation', 'SELECT c.* FROM consultation c JOIN utilisateur u ON u.id = c.viewer_id WHERE u.tenant_id = ?'],
   ['contact', 'SELECT * FROM contact WHERE tenant_id = ?'],

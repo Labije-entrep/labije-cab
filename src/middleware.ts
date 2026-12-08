@@ -9,6 +9,7 @@ import { sortieDuCabinet, type GenreSortie } from './lib/essai';
 import { journaliserAccesEditeur } from './lib/journal';
 import { redirectionHote } from './lib/adresses';
 import { estPageSite, estRouteContenu, estRoutePilotage, modulesDuTenant, type Modules } from './lib/modules';
+import { pageSansStockage } from './lib/fichiers';
 
 declare global {
   namespace App {
@@ -74,17 +75,6 @@ function pageEssaiEchu(cabinet: string, genre: GenreSortie): Response {
     `<p><a href="${EXPORT_ESSAI_ECHU}">Télécharger l’export complet</a></p>` +
     `<form method="post" action="/deconnexion"><button type="submit">Se déconnecter</button></form></body></html>`;
   return new Response(html, { status: 403, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-}
-
-// Une installation sans stockage de fichiers (liaison R2 « FICHIERS » absente : la démo en ligne) : un message, jamais une erreur 500.
-function pageSansStockage(): Response {
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-    `<meta name="robots" content="noindex"><title>Fichiers indisponibles</title></head>` +
-    `<body style="font-family: system-ui, sans-serif; max-width: 34rem; margin: 4rem auto; padding: 0 1.5rem; line-height: 1.6">` +
-    `<h1 style="font-weight: 300">Les fichiers ne sont pas disponibles ici</h1>` +
-    `<p>Cette démonstration n’enregistre aucun fichier : le dépôt et le téléchargement de PDF et de logos n’y fonctionnent pas. Rien n’a été modifié.</p>` +
-    `<p>Utilisez le bouton « Précédent » de votre navigateur pour revenir.</p></body></html>`;
-  return new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 }
 
 const PUBLIC = 'public, s-maxage=60, stale-while-revalidate=600';
@@ -225,7 +215,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ? new Response('Accès refusé : ce compte est en lecture seule.', { status: 403 })
       : refuse
         ? context.redirect('/connexion')
-        : !envDe(context.locals).FICHIERS && (sous(chemin, '/fichiers') || sous(chemin, '/gestionnaire/fichiers'))
+        // Sans stockage : un rapport fabriqué (tenu en base) se télécharge et se retire quand même ; ces deux routes décident elles-mêmes.
+        : !envDe(context.locals).FICHIERS && (sous(chemin, '/fichiers') || sous(chemin, '/gestionnaire/fichiers')) &&
+          !sous(chemin, '/fichiers/document') && !sous(chemin, '/gestionnaire/fichiers/supprimer')
         ? pageSansStockage()
         : await next();
   const resultat = new Response(reponse.body, reponse);
