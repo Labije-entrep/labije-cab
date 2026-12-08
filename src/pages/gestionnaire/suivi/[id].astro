@@ -19,9 +19,9 @@ const id = Astro.params.id ?? '';
 const contact =
   id.length > 0 && id.length <= 64
     ? await db
-        .prepare('SELECT id, nom, prenom, viewer_id, logo_cle FROM contact WHERE id = ? AND tenant_id = ?')
+        .prepare('SELECT id, nom, prenom, email, viewer_id, logo_cle, avoirs_cents FROM contact WHERE id = ? AND tenant_id = ?')
         .bind(id, tenant.id)
-        .first<{ id: string; nom: string; prenom: string | null; viewer_id: string | null; logo_cle: string | null }>()
+        .first<{ id: string; nom: string; prenom: string | null; email: string | null; viewer_id: string | null; logo_cle: string | null; avoirs_cents: number | null }>()
     : null;
 if (!contact) return Astro.rewrite('/404');
 
@@ -45,6 +45,7 @@ const sansPoints = (bp: number): string => (bp / 100).toLocaleString('fr-FR');
 // Messages de retour : textes fixes choisis par code (rien de ce qui est dans l'adresse n'est affiché).
 const MESSAGES: Record<string, [string, boolean]> = {
   promu: ['Contact promu : le viewer, sa fiche et son portefeuille « Patrimoine » sont créés, et le lien de première connexion est envoyé.', false],
+  promu_sans_invitation: ['Espace client créé, sans envoyer d’invitation. Envoyez-la quand vous voulez depuis la fiche du client.', false],
   promu_sans_envoi: ['Contact promu : le viewer, sa fiche et son portefeuille « Patrimoine » sont créés et rattachés, mais le lien de première connexion n’a pas pu être envoyé. La personne peut demander un lien depuis la page de connexion ; le journal du serveur donne la cause.', true],
   email_absent: ['Ce contact n’a pas d’adresse e-mail, et le lien de première connexion part par e-mail : il ne peut pas être promu. Renseignez l’adresse dans la fiche, puis recommencez.', true],
   email_invalide: ['L’adresse e-mail de ce contact n’est pas valable : corrigez-la dans la fiche, puis recommencez.', true],
@@ -88,7 +89,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
       {contact.logo_cle && (
         <form method="post" action={`/gestionnaire/fichiers/logo-contact/${encodeURIComponent(contact.id)}`} enctype="multipart/form-data">
           <input type="hidden" name="action" value="retirer" />
-          <button class="btn" type="submit">Retirer le logo</button>
+          <button class="btn" type="submit" data-confirmer="Retirer le logo de ce contact ?">Retirer le logo</button>
         </form>
       )}
       <a class="btn" href={`/gestionnaire/export/contact/${encodeURIComponent(contact.id)}`} download>Exporter ce contact (accès RGPD)</a>
@@ -110,6 +111,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
             <p class="portail-sous">
               {portail.arrete ? `Somme des enveloppes, arrêtée au ${dateLongue(portail.arrete)}` : 'Aucun arrêté pour l’instant'}
             </p>
+            {!portail.arrete && contact.avoirs_cents !== null && <p class="portail-sous">Estimation saisie avant la création de l’espace : {euros(contact.avoirs_cents)}.</p>}
 
             {portail.portefeuilles.length > 0 && (
               <ul class="portail-pf" aria-label="Portefeuilles">
@@ -207,11 +209,11 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
         ) : (
           <div class="portail-vide">
             <p class="etiquette">Non rattaché</p>
-            <p>Pour un contact sans accès au portail, ce panneau propose la promotion : le viewer, sa fiche et un portefeuille « Patrimoine » sont créés à partir des informations déjà saisies, et le lien de première connexion part aussitôt. Dès lors, les avoirs du contact sont calculés depuis ses portefeuilles et ne se saisissent plus.</p>
+            <p>Cette personne n’a pas encore d’espace client. Le créer reprend les informations de sa fiche ; son patrimoine sera ensuite calculé à partir de ses arrêtés.</p>
             {estGestionnaire ? (
-              <form method="post" action={actionPromotion}>
-                <p class="portail-aide">Le lien de première connexion part à l’adresse e-mail de la fiche : sans adresse, la promotion est refusée et le motif s’affiche.</p>
-                <button type="submit" class="btn portail-action">Promouvoir en viewer</button>
+              <form method="post" action={actionPromotion} data-confirmer={`Créer l’espace client de ${[contact.prenom, contact.nom].filter(Boolean).join(' ')} ? Si la case est cochée, un e-mail part aussitôt.`}>
+                <label class="portail-aide"><input type="checkbox" name="envoyer" value="1" checked /> Envoyer l’invitation maintenant{contact.email ? ` à ${contact.email}` : ' (adresse e-mail requise)'}</label>
+                <button type="submit" class="btn portail-action">Créer l’espace client</button>
               </form>
             ) : (
               <p>La promotion crée un accès client : elle est réservée aux rôles qui écrivent (associé, collaborateur).</p>
@@ -295,6 +297,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
   .fiche-echange { display: flex; gap: 1.25rem; padding: 0.9375rem 0; border-top: 1px solid var(--filet); }
   .fiche-echange:last-of-type { border-bottom: 1px solid var(--filet); }
   .fiche-echange-quand { flex: none; width: 6.875rem; font-family: var(--mono); font-size: 0.625rem; letter-spacing: 0.08em; color: var(--texte-2); }
+  .fiche-echange-gestes { flex: none; display: flex; gap: var(--espace-xs); align-items: baseline; }
   .fiche-echange-note { flex: 1 1 auto; min-width: 0; font-size: 0.875rem; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
   .fiche-formulaire { margin-bottom: var(--espace); padding: var(--espace-m); border: 1px solid var(--filet); }
   .fiche-formulaire .grille { gap: 0 var(--espace); }

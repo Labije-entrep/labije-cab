@@ -207,12 +207,13 @@ test('nouvel arrêté : versements vides repris du point précédent, la perform
   const apercu = await traiter(db, a.id, d.viewer, 'arrete', formulaire(base));
   assert.equal(apercu.apercu?.perfBp, 250);
   assert.equal(lire(db, '2026-05-31'), null);
-  // Confirmé avec une performance qui n'est pas celle qui a été montrée : refusé, rien n'est écrit.
-  const tordu = await traiter(db, a.id, d.viewer, 'arrete', formulaire({ ...base, confirmer: '1', perf_vue: '6500' }));
+  // Confirmé avec une empreinte qui n'est pas celle qui a été montrée : refusé, rien n'est écrit.
+  const tordu = await traiter(db, a.id, d.viewer, 'arrete', formulaire({ ...base, confirmer: '1', vu: 'autre' }));
   assert.equal(tordu.apercu?.perfBp, 250);
+  assert.equal(tordu.apercu?.modifie, true);
   assert.equal(lire(db, '2026-05-31'), null);
   // Confirmé avec la bonne : écrit, versements repris.
-  const ok = await traiter(db, a.id, d.viewer, 'arrete', formulaire({ ...base, confirmer: '1', perf_vue: '250' }));
+  const ok = await traiter(db, a.id, d.viewer, 'arrete', formulaire({ ...base, confirmer: '1', vu: apercu.apercu!.empreinte! }));
   assert.deepEqual(ok.erreurs, {});
   assert.deepEqual(lire(db, '2026-05-31'), { valeur_cents: 8_200_000, versements_cumules_cents: 5_000_000 });
   assert.equal(db.un<{ valorisation_cents: number }>('SELECT valorisation_cents FROM ligne WHERE id = ?', d.ligne)?.valorisation_cents, 8_200_000);

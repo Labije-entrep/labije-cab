@@ -122,7 +122,7 @@ const MSG_LOGO: Record<string, string> = { ok: 'Logo du cabinet enregistré.', r
   {logo && (
     <form method="post" action="/gestionnaire/fichiers/logo-cabinet" enctype="multipart/form-data" class="actions">
       <input type="hidden" name="action" value="retirer" />
-      <button class="btn" type="submit">Retirer le logo</button>
+      <button class="btn" type="submit" data-confirmer="Retirer le logo du cabinet ?">Retirer le logo</button>
     </form>
   )}
 

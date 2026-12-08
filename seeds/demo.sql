@@ -95,6 +95,7 @@ UPDATE liste_valeur SET marqueur = 'en_cours'   WHERE tenant_id = 'tnt_demo' AND
 UPDATE liste_valeur SET marqueur = 'en_attente' WHERE tenant_id = 'tnt_demo' AND liste = 'statut_sujet'      AND cle = 'attente';
 UPDATE liste_valeur SET marqueur = 'clos'       WHERE tenant_id = 'tnt_demo' AND liste = 'statut_mouvement'  AND cle IN ('execute', 'archive');
 UPDATE liste_valeur SET marqueur = 'defaut'     WHERE tenant_id = 'tnt_demo' AND liste = 'type_portefeuille' AND cle = 'personne';
+UPDATE liste_valeur SET marqueur = 'signe'      WHERE tenant_id = 'tnt_demo' AND liste = 'etape'             AND cle = 'signe';
 
 -- Cours fictifs (lot 19) : de quoi remplir le bloc « Chiffres » de l'actu sans clé d'API (COURS_API_KEY). Table GLOBALE, clés = les cinq symboles
 -- par défaut de src/lib/cours.ts. Deux séances chacune ; le dernier cours connu à la date d'une fiche s'affiche avec sa date de séance.
@@ -310,6 +311,7 @@ UPDATE liste_valeur SET marqueur = 'parcours'   WHERE tenant_id = 'tnt_autre' AN
 UPDATE liste_valeur SET marqueur = 'client'     WHERE tenant_id = 'tnt_autre' AND liste = 'type_contact' AND cle = 'client';
 UPDATE liste_valeur SET marqueur = 'en_cours'   WHERE tenant_id = 'tnt_autre' AND liste = 'statut_sujet' AND cle = 'encours';
 UPDATE liste_valeur SET marqueur = 'en_attente' WHERE tenant_id = 'tnt_autre' AND liste = 'statut_sujet' AND cle = 'attente';
+UPDATE liste_valeur SET marqueur = 'signe'      WHERE tenant_id = 'tnt_autre' AND liste = 'etape'        AND cle = 'signe';
 
 INSERT INTO membre (id, tenant_id, nom, initiale, couleur, actif, cree_le) VALUES
   ('mbr_autre', 'tnt_autre', 'Paul Delmas', 'P', 'serie-1', 1, '2025-01-10T09:00:00Z');

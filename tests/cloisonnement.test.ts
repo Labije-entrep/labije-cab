@@ -333,7 +333,7 @@ test('contenu du site : chaque cabinet ne modifie que ses pages et ses notes', a
   const noteC = db.un('SELECT * FROM note_marche WHERE id = ?', cab.C.donnees.note);
 
   // A modifie sa page d'accueil.
-  const maj = await envoyer(env, { url: '/gestionnaire/contenus/accueil', hote: cab.A.hote, cookie: cookie(cab.A), formulaire: { meta_titre: 'Accueil modifié par A' } });
+  const maj = await envoyer(env, { url: '/gestionnaire/contenus/accueil', hote: cab.A.hote, cookie: cookie(cab.A), formulaire: { meta_titre: 'Accueil modifié par A', titre: 'Titre de A' } });
   assert.equal(maj.statut, 303);
   assert.equal(db.un<{ titre: string }>('SELECT titre FROM page_contenu WHERE id = ?', cab.A.donnees.pageContenu)?.titre, 'Accueil modifié par A');
   assert.deepEqual(db.un('SELECT * FROM page_contenu WHERE id = ?', cab.B.donnees.pageContenu), pageB, 'la page de B n\'a pas bougé');

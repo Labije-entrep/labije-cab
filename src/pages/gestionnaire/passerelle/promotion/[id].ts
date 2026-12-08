@@ -21,8 +21,11 @@ export const POST: APIRoute = async (ctx) => {
 
   const retour = (code: string) => ctx.redirect(`/gestionnaire/suivi/${encodeURIComponent(id)}?pm=${code}`, 303);
   const acteur = { id: g.utilisateur.id, role: g.utilisateur.role };
+  // L'invitation ne part que si la case est cochée : créer l'espace et écrire à la personne sont deux décisions.
+  const envoyer = (await ctx.request.formData().catch(() => null))?.get('envoyer') === '1';
   const r = await promouvoir(g.db, g.tenant.id, id, acteur);
   if (!r.ok) return retour(r.code);
+  if (!envoyer) return retour('promu_sans_invitation');
 
   // Le rattachement est fait : si l'envoi échoue, il le reste, et l'écran le dit.
   const jeton = await demanderLien(g.db, g.tenant.id, r.email);

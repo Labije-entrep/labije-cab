@@ -51,6 +51,17 @@ export async function libellesDe(db: Base, tenantId: string, liste: Liste): Prom
   return { lire: (cle) => m.get(cle)?.libelle ?? cle, actif: (cle) => m.get(cle)?.actif === 1 };
 }
 
+/** Libellés des valeurs DÉSACTIVÉES, par liste : de quoi relire les enregistrements qui les portent encore. */
+export async function retiresDe(db: Base, tenantId: string): Promise<Record<string, Record<string, string>>> {
+  const { results } = await db
+    .prepare('SELECT liste, cle, libelle FROM liste_valeur WHERE tenant_id = ? AND actif = 0')
+    .bind(tenantId)
+    .all<{ liste: string; cle: string; libelle: string }>();
+  const out: Record<string, Record<string, string>> = {};
+  for (const r of results) (out[r.liste] ??= {})[r.cle] = r.libelle;
+  return out;
+}
+
 /**
  * Marqueurs posés sur des valeurs ACTIVES : liste → marqueur → clés. Une valeur désactivée ne porte plus son rôle ;
  * un marqueur que plus aucune valeur active ne porte est absent du résultat, et c'est à l'écran de le dire.

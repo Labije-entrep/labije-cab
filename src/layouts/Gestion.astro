@@ -71,6 +71,18 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
     <main class="wrap section"><slot /></main>
     {!admin && <PiedMarque />}
     <script is:inline nonce={Astro.locals.nonce}>
+      // Rien d'irréversible en un clic : un formulaire (ou son bouton) qui porte `data-confirmer` demande confirmation ;
+      // `data-confirmer-cases` la demande quand des cases « Suppr. » sont cochées, en les nommant.
+      document.addEventListener('submit', function (e) {
+        var f = e.target, s = e.submitter;
+        var message = (s && s.getAttribute('data-confirmer')) || f.getAttribute('data-confirmer');
+        var debut = f.getAttribute('data-confirmer-cases');
+        if (debut) {
+          var noms = Array.prototype.map.call(f.querySelectorAll('input[type="checkbox"][data-libelle]:checked'), function (c) { return c.getAttribute('data-libelle'); });
+          if (noms.length) message = debut + ' : ' + noms.join(', ') + ' ?';
+        }
+        if (message && !window.confirm(message)) e.preventDefault();
+      });
       var b = document.querySelector('[data-menu]'), m = document.getElementById('gest-menu');
       b.addEventListener('click', function () {
         var o = m.classList.toggle('ouvert');
@@ -117,6 +129,12 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
     .kpi { border-left: 0; padding-left: 0; }
     .kpi:nth-child(n + 2) { border-top: 1px solid var(--filet); }
   }
+  .gest .filtres { display: flex; flex-wrap: wrap; gap: var(--espace); margin: 0 0 var(--espace); }
+  .gest .filtres a { color: var(--texte-2); border-bottom: 1px solid transparent; }
+  .gest .filtres a[aria-current='true'] { color: var(--accent-clair); border-bottom-color: var(--accent); }
+  .acces-client { margin-top: var(--espace-s); }
+  .acces-client form { margin: 0; }
+  .acces-client .aide { margin: 0; }
   .onglets { display: flex; flex-wrap: wrap; gap: var(--espace); border-bottom: 1px solid var(--filet); margin: var(--espace-l) 0; }
   .onglets a { padding: var(--espace-xs) 0; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); border-bottom: 1px solid transparent; margin-bottom: -1px; }
   .onglets a[aria-current='page'] { color: var(--accent-clair); border-bottom-color: var(--accent); }

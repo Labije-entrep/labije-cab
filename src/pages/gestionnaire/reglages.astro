@@ -243,7 +243,7 @@ const themeActuel = THEMES.some((t) => t.id === identite.theme) ? identite.theme
                   </td>
                   <td class="num">
                     {x.usages === 0
-                      ? <button class="btn" type="submit" name="supprimer" value={x.cle} aria-label={`Supprimer ${x.libelle}`}>Supprimer</button>
+                      ? <button class="btn" type="submit" name="supprimer" value={x.cle} aria-label={`Supprimer ${x.libelle}`} data-confirmer={`Supprimer la valeur « ${x.libelle} » de la liste ?`}>Supprimer</button>
                       : <span class="aide">se désactive</span>}
                   </td>
                 </tr>
@@ -506,7 +506,7 @@ const themeActuel = THEMES.some((t) => t.id === identite.theme) ? identite.theme
       {logo && (
         <form method="post" action="/gestionnaire/fichiers/logo-cabinet?retour=reglages" enctype="multipart/form-data" class="actions">
           <input type="hidden" name="action" value="retirer" />
-          <button class="btn" type="submit">Retirer le logo</button>
+          <button class="btn" type="submit" data-confirmer="Retirer le logo du cabinet ?">Retirer le logo</button>
         </form>
       )}
 

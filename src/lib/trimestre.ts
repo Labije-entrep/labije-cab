@@ -36,6 +36,11 @@ export function trimestreDe(date: Date): string {
   return `${date.getUTCFullYear()}-T${Math.floor(date.getUTCMonth() / 3) + 1}`;
 }
 
+/** Le dernier trimestre terminé à cette date : c'est celui dont on dépose le rapport. */
+export function dernierTrimestreClos(date: Date): string {
+  return trimestresProposes(date, 2)[1];
+}
+
 /** Les trimestres proposés au dépôt : celui de `date` et les `n - 1` précédents, du plus récent au plus ancien. */
 export function trimestresProposes(date: Date, n = 12): string[] {
   const sortie: string[] = [];

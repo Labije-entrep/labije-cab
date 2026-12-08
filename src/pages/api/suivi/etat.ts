@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { garde, json } from '../../../lib/api-suivi';
-import { marqueursDe, terminauxDe, valeursDe } from '../../../lib/listes';
+import { marqueursDe, retiresDe, terminauxDe, valeursDe } from '../../../lib/listes';
 import { LISTES_DEFAUT, type Liste } from '../../../lib/listes-defaut';
 import { avoirsDesViewers, seuilsDe } from '../../../lib/suivi';
 import { aLeRole, GESTION_ECRIT } from '../../../lib/roles';
@@ -26,7 +26,7 @@ export const GET: APIRoute = async (ctx) => {
   for (const t of types) parContact.set(t.contact_id, [...(parContact.get(t.contact_id) ?? []), t.type]);
   const noms = Object.keys(LISTES_DEFAUT) as Liste[];
   const valeurs = await Promise.all(noms.map((n) => valeursDe(a.db, T, n)));
-  const [seuils, portail, terminaux, marqueurs] = await Promise.all([seuilsDe(a.db, T), avoirsDesViewers(a.db, T), terminauxDe(a.db, T), marqueursDe(a.db, T)]);
+  const [seuils, portail, terminaux, marqueurs, retires] = await Promise.all([seuilsDe(a.db, T), avoirsDesViewers(a.db, T), terminauxDe(a.db, T), marqueursDe(a.db, T), retiresDe(a.db, T)]);
   return json({
     version,
     // Le rôle `lecture` voit le suivi sans pouvoir le modifier : le client ne propose alors aucun déplacement.
@@ -36,10 +36,11 @@ export const GET: APIRoute = async (ctx) => {
     // Rôles que le code attend de certaines valeurs (marqueurs de liste), sur les valeurs actives seulement.
     marqueurs,
     // Contact rattaché à un viewer : avoirs lus dans ses portefeuilles, jamais saisis (clé `avoirs_portail`).
-    // Les avoirs saisis avant le rattachement restent en base mais ne sont plus servis (lot 07).
+    // Les avoirs saisis avant le rattachement restent en base ; ils ne sont servis, à titre d'estimation, que tant
+    // qu'aucun arrêté n'existe (sinon la promotion ferait tomber le patrimoine à zéro).
     contacts: contacts.map((c) => ({
       ...c,
-      ...(typeof c.viewer_id === 'string' ? { avoirs_cents: null, avoirs_le: null } : {}),
+      ...(typeof c.viewer_id === 'string' && portail[c.viewer_id]?.le ? { avoirs_cents: null, avoirs_le: null } : {}),
       types: parContact.get(c.id) ?? [],
       avoirs_portail: typeof c.viewer_id === 'string' ? (portail[c.viewer_id] ?? null) : null,
     })),
@@ -47,5 +48,7 @@ export const GET: APIRoute = async (ctx) => {
     echanges,
     membres,
     listes: Object.fromEntries(noms.map((n, i) => [n, valeurs[i]])),
+    // Libellés des valeurs désactivées : elles ne sont plus proposées, mais restent lisibles où elles sont portées.
+    retires,
   });
 };
