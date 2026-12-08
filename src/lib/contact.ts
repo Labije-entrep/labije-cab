@@ -1,8 +1,12 @@
 // Traitement unique du formulaire de contact, pour /contact et /en/contact : mêmes règles,
 // même envoi par mail.ts. Seuls les messages et l'adresse de retour changent avec la langue.
 
+import { courrielAccuse } from './courriels';
+import { aujourdhuiParis } from './dates';
 import { creerMailer, envDe } from './mail';
 import { chaine, chargerPage, type PageLue } from './site';
+import { enregistrerDemande } from './demandes';
+import { vitrineDe } from './vitrine';
 import { T, chemin, type Lg } from './publang';
 
 export interface EtatContact {
@@ -22,7 +26,7 @@ export async function traiterContact(
   langue: Lg,
 ): Promise<EtatContact> {
   const env = envDe(a.locals);
-  const tenant = (a.locals as { tenant: { id: string } | null }).tenant;
+  const tenant = (a.locals as { tenant: { id: string; nom: string } | null }).tenant;
   const l = T[langue].contact;
   const page = await chargerPage(env.DB, tenant?.id, 'contact', langue);
   const etat: EtatContact = {
@@ -72,6 +76,9 @@ export async function traiterContact(
     etat.general = l.eDestinataire;
     return etat;
   }
+  // Le message devient d'abord un contact et une tâche « Rappeler » dans « Aujourd'hui » ; puis il part par courriel au cabinet.
+  const demande = await enregistrerDemande(env.DB, tenant.id, v, aujourdhuiParis());
+  const mailer = creerMailer(env, a.url.hostname);
   try {
     const texte = [
       `Nom : ${v.nom}`,
@@ -81,10 +88,22 @@ export async function traiterContact(
       '',
       v.message,
     ].join('\n');
-    await creerMailer(env, a.url.hostname).envoyer(destinataire, `Contact : ${v.objet.replace(/\s+/g, ' ')}`, texte);
+    await mailer.envoyer(destinataire, `Contact : ${v.objet.replace(/\s+/g, ' ')}`, texte);
     etat.redirection = retour;
   } catch {
-    etat.general = l.eEnvoi;
+    // La demande est dans le suivi du cabinet : elle n'est pas perdue, et la personne n'a pas à recommencer.
+    if (demande.enregistree) etat.redirection = retour;
+    else etat.general = l.eEnvoi;
+  }
+  // Accusé de réception : une fois par adresse et par jour, sans rien reprendre de ce que le visiteur a écrit.
+  if (etat.redirection && demande.accuser) {
+    try {
+      const vitrine = await vitrineDe(env.DB, tenant.id, langue);
+      const m = courrielAccuse({ cabinet: tenant.nom, langue, delai: chaine(page.c.confirmation?.delai), conseiller: vitrine.nom });
+      await mailer.envoyer(v.email, m.sujet, m.texte, tenant.nom);
+    } catch {
+      // Un accusé qui ne part pas ne change rien à la demande.
+    }
   }
   return etat;
 }

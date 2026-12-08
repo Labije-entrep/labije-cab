@@ -28,15 +28,18 @@ export interface Bucket {
 export const LIMITE_PDF = 10 * 1024 * 1024;
 /** Logo : 512 Ko. */
 export const LIMITE_LOGO = 512 * 1024;
+/** Photo du site (portrait, bureau, ville) : 2 Mo. */
+export const LIMITE_PHOTO = 2 * 1024 * 1024;
 /** Marge du corps multipart (champs, bornes) au-delà de la limite du fichier. */
 const MARGE_CORPS = 64 * 1024;
 
-export type Usage = 'pdf' | 'logo';
-const LIMITES: Record<Usage, number> = { pdf: LIMITE_PDF, logo: LIMITE_LOGO };
+export type Usage = 'pdf' | 'logo' | 'photo';
+const LIMITES: Record<Usage, number> = { pdf: LIMITE_PDF, logo: LIMITE_LOGO, photo: LIMITE_PHOTO };
 const AUTORISES: Record<Usage, string[]> = {
   pdf: ['application/pdf'],
   // Pas de SVG : un SVG est du code (scripts), pas une image inerte.
   logo: ['image/png', 'image/jpeg', 'image/webp'],
+  photo: ['image/png', 'image/jpeg', 'image/webp'],
 };
 const EXTENSIONS: Record<string, string> = {
   'application/pdf': 'pdf',
@@ -50,8 +53,8 @@ export type CodeRefus = 'absent' | 'trop_gros' | 'type_refuse' | 'vide';
 export const MESSAGES_REFUS: Record<CodeRefus, string> = {
   absent: 'Aucun fichier reçu.',
   vide: 'Le fichier est vide.',
-  trop_gros: 'Le fichier dépasse la taille autorisée (PDF : 10 Mo ; logo : 512 Ko).',
-  type_refuse: 'Le contenu du fichier ne correspond pas à un type accepté (PDF ; logo : PNG, JPEG ou WebP), quelle que soit son extension.',
+  trop_gros: 'Le fichier dépasse la taille autorisée (PDF : 10 Mo ; logo : 512 Ko ; photo : 2 Mo).',
+  type_refuse: 'Le contenu du fichier ne correspond pas à un type accepté (PDF ; logo et photo : PNG, JPEG ou WebP), quelle que soit son extension.',
 };
 
 // ---------------------------------------------------------------- type réel
@@ -104,6 +107,9 @@ export function cleLogoContact(tenantId: string, contactId: string, type: string
 }
 export function cleLogoCabinet(tenantId: string, type: string): string {
   return `${tenantId}/cabinet/logo-${crypto.randomUUID()}.${EXTENSIONS[type] ?? 'bin'}`;
+}
+export function clePhoto(tenantId: string, emplacement: string, type: string): string {
+  return `${tenantId}/cabinet/photo-${emplacement}-${crypto.randomUUID()}.${EXTENSIONS[type] ?? 'bin'}`;
 }
 
 /**

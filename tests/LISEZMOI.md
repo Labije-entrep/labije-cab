@@ -35,6 +35,7 @@ Le code du dépôt, tel quel. Rien n'est réécrit pour être testable.
 | `journee.test.ts` | 12. La page « Aujourd'hui » (tâches avec ou sans contact, cloisonnement), une personne = une fiche (création, migration 0022), première étape d'un prospect, potentiel, exports lisibles. |
 | `fiche-client.test.ts` | 13. Dates de suivi et échéances, honoraires, statut unique d’un mouvement, type d’enveloppe, publication par section avec brouillon, PDF de la bibliothèque, modèle d’import. |
 | `rapport.test.ts` | 14. Rapport trimestriel : performances par période, PDF (accents, euro, plusieurs pages), brouillon invisible, publication de ce qui a été relu, PDF figé, journal, cloisonnement, avec et sans stockage. |
+| `vitrine.test.ts` | 15. Site vitrine : message du site → contact et tâche, accusé sans texte du visiteur, plafond horaire, photos contrôlées et cloisonnées, mentions sans doublon. |
 
 Les trois tests purs d'origine (`src/lib/*.test.ts`) sont lancés avec les autres.
 

@@ -1,8 +1,9 @@
 ---
 import Public from '../../layouts/Public.astro';
 import PubVide from '../PubVide.astro';
-import { chaine, liste, type PageLue } from '../../lib/site';
-import { chemin, type Lg } from '../../lib/publang';
+import { chaine, liste, paragraphes, type PageLue } from '../../lib/site';
+import Appel from './Appel.astro';
+import { T, type Lg } from '../../lib/publang';
 
 interface Props { langue: Lg; page: PageLue }
 const { langue, page } = Astro.props;
@@ -10,6 +11,13 @@ const nom = Astro.locals.tenant?.nom ?? "Labije Cab";
 const c = page.c;
 const piliers = liste(c?.piliers);
 const fin = c?.final ?? {};
+// Trois parties distinctes : la méthode (des étapes numérotées), les honoraires (un tableau), les convictions.
+const lignes = liste(c?.honoraires).filter((h) => chaine(h.prestation));
+const notes = c?.honoraires_notes ?? {};
+const convictions = liste(c?.convictions).filter((x) => chaine(x.titre));
+const l = T[langue];
+// Un ancien titre « 1. Cadrage » ne double pas le numéro ajouté par la liste.
+const sansNumero = (t: string) => t.replace(/^\d{1,2}\s*[.)]\s+/, '');
 ---
 <Public langue={langue} titre={page.titre ?? `${langue === 'fr' ? 'Approche' : 'Approach'} · ${nom}`} description={page.description}>
   {!c ? <PubVide cle="approche" /> : (
@@ -24,27 +32,61 @@ const fin = c?.final ?? {};
       {piliers.length > 0 && (
         <section class="bloc">
           <div class="wrap">
-            <div class="colonnes" style={`--n: ${Math.min(piliers.length, 3)}`}>
-              {piliers.map((p, k) => (
+            <h2>{l.methode}</h2>
+            <ol class="etapes">
+              {piliers.map((p) => (
+                <li>
+                  <div>
+                    <h3>{sansNumero(chaine(p.titre))}</h3>
+                    <p>{chaine(p.texte)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      )}
+      {(lignes.length > 0 || chaine(notes.exemple) || chaine(notes.precision)) && (
+        <section class="bloc alt" id="honoraires">
+          <div class="wrap">
+            <h2>{l.honoraires.titre}</h2>
+            {lignes.length > 0 && (
+              <table class="honoraires">
+                <thead>
+                  <tr><th scope="col">{l.honoraires.prestation}</th><th scope="col">{l.honoraires.base}</th><th scope="col">{l.honoraires.montant}</th></tr>
+                </thead>
+                <tbody>
+                  {lignes.map((h) => (
+                    <tr>
+                      <th scope="row">{chaine(h.prestation)}</th>
+                      <td data-libelle={l.honoraires.base}>{chaine(h.base)}</td>
+                      <td data-libelle={l.honoraires.montant} class="montant">{chaine(h.montant)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {paragraphes(chaine(notes.exemple)).map((p) => <p class="exemple">{p}</p>)}
+            {paragraphes(chaine(notes.precision)).map((p) => <p class="precision">{p}</p>)}
+          </div>
+        </section>
+      )}
+      {convictions.length > 0 && (
+        <section class="bloc">
+          <div class="wrap">
+            <h2>{l.convictions}</h2>
+            <div class="colonnes" style={`--n: ${Math.min(convictions.length, 3)}`}>
+              {convictions.map((x) => (
                 <div class="colonne">
-                  <span class="etiquette">{String(k + 1).padStart(2, '0')}</span>
-                  <h3>{chaine(p.titre)}</h3>
-                  <p>{chaine(p.texte)}</p>
+                  <h3>{chaine(x.titre)}</h3>
+                  <p>{chaine(x.texte)}</p>
                 </div>
               ))}
             </div>
           </div>
         </section>
       )}
-      {chaine(fin.titre) && (
-        <section class="bloc alt">
-          <div class="wrap">
-            <h2>{fin.titre}</h2>
-            {chaine(fin.texte) && <p>{fin.texte}</p>}
-            {chaine(fin.cta) && <div class="actions-pub"><a class="btn-plein" href={chemin('contact', langue)}>{fin.cta}</a></div>}
-          </div>
-        </section>
-      )}
+      <Appel langue={langue} final={fin} />
     </>
   )}
 </Public>

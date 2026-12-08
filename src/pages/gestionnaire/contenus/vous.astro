@@ -1,0 +1,85 @@
+---
+import Gestion from '../../../layouts/Gestion.astro';
+import { envDe } from '../../../lib/mail';
+import { MESSAGES_REFUS, type CodeRefus } from '../../../lib/fichiers';
+import { CHAMPS_VITRINE, EMPLACEMENTS, enregistrerVitrine, MENTION_RISQUES, PHOTOS, reglagesVitrine, vitrineDe } from '../../../lib/vitrine';
+
+const env = envDe(Astro.locals);
+const tenant = Astro.locals.tenant!;
+
+let erreurs: Record<string, string> = {};
+let saisie: FormData | null = null;
+if (Astro.request.method === 'POST') {
+  saisie = await Astro.request.formData();
+  erreurs = await enregistrerVitrine(env.DB, tenant.id, saisie);
+  if (Object.keys(erreurs).length === 0) return Astro.redirect('/gestionnaire/contenus/vous?ok=1', 303);
+}
+
+const lu = await reglagesVitrine(env.DB, tenant.id);
+const photos = (await vitrineDe(env.DB, tenant.id)).photos;
+const valeur = (cle: string) => (saisie ? String(saisie.get(cle) ?? '') : lu[cle] ?? '');
+const retour = Astro.url.searchParams.get('photo') ?? '';
+const messagePhoto = retour === 'ok' ? 'Photo enregistrée.' : retour === 'retiree' ? 'Photo retirée.' : MESSAGES_REFUS[retour as CodeRefus] ?? '';
+const refusPhoto = Boolean(retour) && retour !== 'ok' && retour !== 'retiree';
+---
+<Gestion titre="Vous et vos photos">
+  <h1>Mon site</h1>
+  <nav class="onglets" aria-label="Mon site">
+    <a href="/gestionnaire/contenus">Pages</a>
+    <a href="/gestionnaire/contenus/vous" aria-current="page">Vous et vos photos</a>
+    <a href="/gestionnaire/notes">Notes de marché</a>
+  </nav>
+  {Astro.url.searchParams.get('ok') && <p class="info" role="status">Enregistré : le site est à jour.</p>}
+  {Object.keys(erreurs).length > 0 && <p class="info alerte" role="alert">Rien n’a été enregistré : corrigez les champs signalés.</p>}
+  <p class="aide">Ce qui n’est pas saisi n’apparaît pas sur le site : aucune image de remplacement n’est ajoutée.</p>
+
+  <form method="post" style="max-width: 36rem">
+    {CHAMPS_VITRINE.map((c) => (
+      <div class="groupe">
+        <label class="etiquette" for={c.cle}>{c.libelle}</label>
+        {erreurs[c.cle] && <p class="erreur">{erreurs[c.cle]}</p>}
+        {c.long
+          ? <textarea class="champ" id={c.cle} name={c.cle} rows="4" maxlength={c.max} placeholder={c.cle === 'mention_risques' ? MENTION_RISQUES.fr : c.cle === 'mention_risques_en' ? MENTION_RISQUES.en : undefined}>{valeur(c.cle)}</textarea>
+          : <input class="champ" id={c.cle} name={c.cle} type="text" maxlength={c.max} value={valeur(c.cle)} />}
+        {c.aide && <p class="aide">{c.aide}</p>}
+      </div>
+    ))}
+    <div class="actions"><button class="btn-plein" type="submit">Enregistrer</button></div>
+  </form>
+
+  <hr class="filet" />
+  <h2 id="photos">Photos</h2>
+  {messagePhoto && <p class:list={['info', { alerte: refusPhoto }]} role="status">{messagePhoto}</p>}
+  {!env.FICHIERS ? (
+    <p class="aide">Cette démonstration n’enregistre aucun fichier : les photos ne peuvent pas y être déposées.</p>
+  ) : (
+    <>
+      <p class="aide">JPEG, PNG ou WebP, 2 Mo au plus. De vraies photos de vous et de vos lieux.</p>
+      {EMPLACEMENTS.map((e) => (
+        <section class="photo-saisie">
+          <h3>{PHOTOS[e].libelle}</h3>
+          <p class="aide">{PHOTOS[e].aide}</p>
+          {photos[e] && <img src={photos[e]} alt={PHOTOS[e].libelle} />}
+          <form method="post" action="/gestionnaire/fichiers/photo" enctype="multipart/form-data">
+            <input type="hidden" name="emplacement" value={e} />
+            <label class="etiquette" for={`f-${e}`}>{photos[e] ? 'Remplacer par' : 'Choisir un fichier'}</label>
+            <input class="champ" id={`f-${e}`} type="file" name="fichier" accept="image/jpeg,image/png,image/webp" required />
+            <div class="actions"><button class="btn" type="submit">Déposer</button></div>
+          </form>
+          {photos[e] && (
+            <form method="post" action="/gestionnaire/fichiers/photo" enctype="multipart/form-data" data-confirmer={`Retirer la photo « ${PHOTOS[e].libelle} » ?`}>
+              <input type="hidden" name="emplacement" value={e} />
+              <input type="hidden" name="action" value="retirer" />
+              <button class="btn" type="submit">Retirer la photo</button>
+            </form>
+          )}
+        </section>
+      ))}
+    </>
+  )}
+</Gestion>
+
+<style>
+  .photo-saisie { max-width: 36rem; margin-bottom: var(--espace-l); }
+  .photo-saisie img { display: block; max-width: 14rem; max-height: 14rem; margin-bottom: var(--espace-s); border: 1px solid var(--filet); }
+</style>

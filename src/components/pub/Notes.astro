@@ -4,6 +4,8 @@ import { chaine, type PageLue } from '../../lib/site';
 import type { NoteMarche } from '../../lib/db';
 import { T, cheminNote, dateLongueLg, type Lg } from '../../lib/publang';
 
+import Appel from './Appel.astro';
+
 interface Props { langue: Lg; page: PageLue; notes: NoteMarche[] }
 const { langue, page, notes } = Astro.props;
 const l = T[langue];
@@ -31,4 +33,5 @@ const c = page.c;
       )}
     </div>
   </section>
+  <Appel langue={langue} />
 </Public>

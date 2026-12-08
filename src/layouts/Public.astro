@@ -7,6 +7,8 @@ import { envDe } from '../lib/mail';
 import { urlLogoCabinet } from '../lib/fichiers';
 import { origineDuSite, pageHorsAdresseDuSite } from '../lib/adresses';
 import { themeValide } from '../lib/themes';
+import { notesPubliees } from '../lib/db';
+import { vitrineDe } from '../lib/vitrine';
 
 interface Props {
   titre: string;
@@ -20,10 +22,13 @@ const logo = Astro.locals.tenant ? await urlLogoCabinet(envDe(Astro.locals).DB, 
 // La canonique pointe l'adresse du site public du cabinet, pas l'hôte de la requête ; hors de cette adresse, la page n'est pas indexée.
 const canonique = origineDuSite(Astro.locals.tenant, Astro.url) + Astro.url.pathname;
 const horsAdresse = pageHorsAdresseDuSite(Astro.locals.tenant, Astro.url);
+// La rubrique des notes n'apparaît au menu qu'une fois une note publiée : une page vide fait plus de tort que pas de page.
+const aDesNotes = Astro.locals.tenant ? (await notesPubliees(envDe(Astro.locals).DB, Astro.locals.tenant.id, langue)).length > 0 : false;
+const photos: Partial<Record<'bureau' | 'portrait' | 'ville', string>> = Astro.locals.tenant ? (await vitrineDe(envDe(Astro.locals).DB, Astro.locals.tenant.id, langue)).photos : {};
 const liens: [string, string][] = [
   [chemin('approche', langue), l.nav.approche],
   [chemin('parcours', langue), l.nav.parcours],
-  [chemin('notes', langue), l.nav.notes],
+  ...(aDesNotes ? [[chemin('notes', langue), l.nav.notes] as [string, string]] : []),
   [chemin('contact', langue), l.nav.contact],
   ['/connexion', l.nav.espace],
 ];
@@ -31,8 +36,9 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
 const theme = themeValide(Astro.locals.tenant?.theme);
 // « Page · Nom du cabinet » partout, y compris quand le titre vient du contenu saisi.
 const titreComplet = titre.includes(nom) ? titre : `${titre} · ${nom}`;
-// L'aperçu d'un lien partagé : le logo du cabinet sert d'image quand il y en a un.
-const imagePartage = logo ? origineDuSite(Astro.locals.tenant, Astro.url) + logo : null;
+// L'aperçu d'un lien partagé : une photo du cabinet, à défaut son logo.
+const image = photos.bureau ?? photos.portrait ?? logo;
+const imagePartage = image ? origineDuSite(Astro.locals.tenant, Astro.url) + image : null;
 ---
 <!doctype html>
 <html lang={langue} data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme)}>
@@ -49,7 +55,7 @@ const imagePartage = logo ? origineDuSite(Astro.locals.tenant, Astro.url) + logo
     <meta property="og:url" content={canonique} />
     <meta property="og:locale" content={langue === 'en' ? 'en_GB' : 'fr_FR'} />
     {imagePartage && <meta property="og:image" content={imagePartage} />}
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content={photos.bureau ? 'summary_large_image' : 'summary'} />
     <link rel="canonical" href={canonique} />
     {horsAdresse && <meta name="robots" content="noindex" />}
   </head>

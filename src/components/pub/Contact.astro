@@ -5,6 +5,9 @@ import { chaine, paragraphes } from '../../lib/site';
 import { T, chemin, type Lg } from '../../lib/publang';
 import type { EtatContact } from '../../lib/contact';
 
+import { envDe } from '../../lib/mail';
+import { vitrineDe } from '../../lib/vitrine';
+
 interface Props { langue: Lg; etat: EtatContact }
 const { langue, etat } = Astro.props;
 const { page, vals, erreurs, general, envoye } = etat;
@@ -14,6 +17,10 @@ const c = page.c;
 const conf = c?.confirmation ?? {};
 const coord = c?.coordonnees ?? {};
 const action = chemin('contact', langue);
+const vitrine = await vitrineDe(envDe(Astro.locals).DB, Astro.locals.tenant?.id, langue);
+// « +33 1 23 45 67 89 (exemple) » : le lien d'appel ne garde que le numéro qui précède une éventuelle parenthèse.
+const numero = chaine(coord.telephone).split('(')[0].replace(/[^\d+]/g, '');
+const courriel = chaine(coord.email).trim();
 ---
 <Public langue={langue} titre={page.titre ?? `${T[langue].nav.contact} · ${nom}`} description={page.description}>
   {envoye ? (
@@ -33,12 +40,15 @@ const action = chemin('contact', langue);
           <h1>{chaine(c.titre)}</h1>
           {chaine(c.intro) && <p>{c.intro}</p>}
           {chaine(coord.adresse) && <p>{coord.adresse}</p>}
-          {chaine(coord.telephone) && <p>{coord.telephone}</p>}
+          {chaine(coord.telephone) && <p>{numero.length >= 6 ? <a href={`tel:${numero}`}>{coord.telephone}</a> : coord.telephone}</p>}
+          {courriel && <p><a href={`mailto:${courriel}`}>{courriel}</a></p>}
           {paragraphes(chaine(coord.horaires)).map((h) => <p>{h}</p>)}
+          {vitrine.lienRdv && <div class="actions-pub"><a class="btn" href={vitrine.lienRdv} rel="noopener noreferrer" target="_blank">{T[langue].rdv}</a></div>}
+          {vitrine.photos.ville && <img class="image-ville" src={vitrine.photos.ville} alt={T[langue].ville} loading="lazy" />}
         </div>
         <form class="formulaire" method="post" action={action} novalidate>
           {general && <p class="erreur">{general}</p>}
-          <div class="piege" aria-hidden="true"><label>{l.piege} <input type="text" name="site" tabindex="-1" autocomplete="off" /></label></div>
+          <div class="piege" aria-hidden="true" inert><label>{l.piege} <input type="text" name="site" tabindex="-1" autocomplete="off" /></label></div>
           <div class="groupe">
             <label class="etiquette" for="nom">{l.nom}</label>
             <input class="champ" id="nom" name="nom" type="text" autocomplete="name" required value={vals.nom} />
@@ -50,7 +60,7 @@ const action = chemin('contact', langue);
             {erreurs.email && <p class="erreur">{erreurs.email}</p>}
           </div>
           <div class="groupe">
-            <label class="etiquette" for="telephone">{l.telephone}</label>
+            <label class="etiquette" for="telephone">{l.telephone} <span class="facultatif">{T[langue].facultatif}</span></label>
             <input class="champ" id="telephone" name="telephone" type="tel" autocomplete="tel" value={vals.telephone} />
             {erreurs.telephone && <p class="erreur">{erreurs.telephone}</p>}
           </div>

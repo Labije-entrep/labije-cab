@@ -43,6 +43,17 @@ export interface Libelles {
   mentions: string;
   legal: { etiquette: string; titre: string; vide: string };
   faq: string;
+  situations: string;
+  methode: string;
+  honoraires: { titre: string; prestation: string; base: string; montant: string };
+  convictions: string;
+  interlocuteur: string;
+  appel: string;
+  signe: string;
+  facultatif: string;
+  rdv: string;
+  bureau: string;
+  ville: string;
   toutesNotes: string;
   notesEtiquette: string;
   notesTitre: string;
@@ -70,6 +81,17 @@ export const T: Record<Lg, Libelles> = {
       vide: 'Les mentions légales de ce cabinet ne sont pas encore renseignées.',
     },
     faq: 'Questions fréquentes',
+    situations: 'Vous êtes dans cette situation si…',
+    methode: 'La méthode',
+    honoraires: { titre: 'Honoraires', prestation: 'Prestation', base: 'Base de calcul', montant: 'Montant' },
+    convictions: 'Convictions',
+    interlocuteur: 'Votre interlocuteur',
+    appel: 'Échanger sur votre projet',
+    signe: 'Par',
+    facultatif: '(facultatif)',
+    rdv: 'Prendre rendez-vous en ligne',
+    bureau: 'Le bureau du cabinet',
+    ville: 'Le quartier du cabinet',
     toutesNotes: 'Toutes les notes',
     notesEtiquette: 'Notes',
     notesTitre: 'Notes de marché',
@@ -110,6 +132,17 @@ export const T: Record<Lg, Libelles> = {
       vide: 'This firm’s legal notice has not been filled in yet.',
     },
     faq: 'Frequently asked questions',
+    situations: 'This may be you if…',
+    methode: 'The method',
+    honoraires: { titre: 'Fees', prestation: 'Service', base: 'Basis', montant: 'Amount' },
+    convictions: 'Convictions',
+    interlocuteur: 'Who you will meet',
+    appel: 'Talk about your project',
+    signe: 'By',
+    facultatif: '(optional)',
+    rdv: 'Book a meeting online',
+    bureau: 'The firm’s office',
+    ville: 'The firm’s neighbourhood',
     toutesNotes: 'All insights',
     notesEtiquette: 'Insights',
     notesTitre: 'Market notes',

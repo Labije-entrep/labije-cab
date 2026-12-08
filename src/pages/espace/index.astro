@@ -10,6 +10,7 @@ import { dateCourte, dateLongue, euros, moisAn, points as enPoints, pourcent } f
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { conseillerDe } from '../../lib/rapport';
+import { vitrineDe } from '../../lib/vitrine';
 import { debutTrimestre, finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
 import {
   arrete, choixPortefeuille, courbe as calculerCourbe, indicateurs, journaliser, performances, plusAncien,
@@ -67,6 +68,8 @@ const rapport = documents.filter((d) => d.trimestre && d.cle_fichier).sort((a, b
 const prochaineFin = finTrimestre(trimestreDe(new Date()))!;
 const suite = pf ? `?p=${encodeURIComponent(pf)}` : '';
 const nouveau = !perf || perf.origine.bp === null;
+// Le portrait déposé dans Mon site, le même que sur le site public.
+const portrait = (await vitrineDe(DB, tenant.id)).photos.portrait;
 ---
 <Viewer titre="Accueil">
   <div class="accueil-titre">
@@ -200,6 +203,7 @@ const nouveau = !perf || perf.origine.bp === null;
       {(conseiller.nom || conseiller.telephone || conseiller.email) && (
         <div class="mvt">
           <span class="etiquette">Votre conseiller</span>
+          {portrait && <img class="portrait-conseiller" src={portrait} alt="" width="72" height="72" loading="lazy" />}
           {conseiller.nom && <h3>{conseiller.nom}</h3>}
           {conseiller.telephone && <p><a href={`tel:${conseiller.telephone.replace(/[^\d+]/g, '')}`}>{conseiller.telephone}</a></p>}
           {conseiller.email && <p><a href={`mailto:${conseiller.email}`}>{conseiller.email}</a></p>}
@@ -216,3 +220,7 @@ const nouveau = !perf || perf.origine.bp === null;
     <p class="mention">Prochain rapport trimestriel : après le {dateLongue(prochaineFin)}.</p>
   </footer>
 </Viewer>
+
+<style>
+  .portrait-conseiller { display: block; width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 50%; margin: var(--espace-s) 0; }
+</style>

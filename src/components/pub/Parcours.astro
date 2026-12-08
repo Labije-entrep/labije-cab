@@ -4,20 +4,31 @@ import PubVide from '../PubVide.astro';
 import { chaine, liste, type PageLue } from '../../lib/site';
 import type { Lg } from '../../lib/publang';
 
+import Appel from './Appel.astro';
+import Fondateur from './Fondateur.astro';
+import { envDe } from '../../lib/mail';
+import { vitrineDe } from '../../lib/vitrine';
+
 interface Props { langue: Lg; page: PageLue }
 const { langue, page } = Astro.props;
 const nom = Astro.locals.tenant?.nom ?? "Labije Cab";
 const c = page.c;
 const etapes = liste(c?.etapes);
+const vitrine = await vitrineDe(envDe(Astro.locals).DB, Astro.locals.tenant?.id, langue);
 ---
 <Public langue={langue} titre={page.titre ?? `${langue === 'fr' ? 'Parcours' : 'About'} · ${nom}`} description={page.description}>
   {!c ? <PubVide cle="parcours" /> : (
-    <section class="bloc-hero">
-      <div class="wrap">
-        {chaine(c.eyebrow) && <span class="etiquette">{c.eyebrow}</span>}
-        <h1>{chaine(c.titre)}</h1>
-        {chaine(c.intro) && <p>{c.intro}</p>}
-        {etapes.length > 0 && (
+    <>
+      <section class="bloc-hero">
+        <div class="wrap">
+          {chaine(c.eyebrow) && <span class="etiquette">{c.eyebrow}</span>}
+          <h1>{chaine(c.titre)}</h1>
+          {chaine(c.intro) && <p>{c.intro}</p>}
+        </div>
+      </section>
+      <Fondateur langue={langue} vitrine={vitrine} />
+      {etapes.length > 0 && (
+        <section class="wrap">
           <ol class="etapes">
             {etapes.map((e) => (
               <li>
@@ -28,8 +39,9 @@ const etapes = liste(c?.etapes);
               </li>
             ))}
           </ol>
-        )}
-      </div>
-    </section>
+        </section>
+      )}
+      <Appel langue={langue} final={c.final} />
+    </>
   )}
 </Public>
