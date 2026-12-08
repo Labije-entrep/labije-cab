@@ -1,9 +1,11 @@
 ---
 import Public from '../../layouts/Public.astro';
-import { chaine, liste, paragraphes, type PageLue } from '../../lib/site';
+import { chaine, liste, type PageLue } from '../../lib/site';
 import { T, type Lg } from '../../lib/publang';
 import { envDe } from '../../lib/mail';
 import { MENTIONS, mentionsDe } from '../../lib/reglages';
+import { fusionnerMentions } from '../../lib/mentions';
+import { vitrineDe } from '../../lib/vitrine';
 
 interface Props { langue: Lg; page: PageLue }
 const { langue, page } = Astro.props;
@@ -13,8 +15,12 @@ const l = T[langue].legal;
 // agréée, médiateur, hébergeur, contact RGPD. Les intitulés sont fixes (publang, MENTIONS) ; aucun texte du cabinet n'est dans le code.
 // Les sections libres de la page de contenu « mentions », si le cabinet en a écrit, s'ajoutent dessous.
 const valeurs = Astro.locals.tenant ? await mentionsDe(envDe(Astro.locals).DB, Astro.locals.tenant.id) : {};
-const champs = MENTIONS.filter((m) => valeurs[m.cle]);
-const sections = liste(page.c?.sections);
+// Le directeur de la publication est nommé : à défaut de saisie, la personne présentée par le cabinet.
+if (Astro.locals.tenant && !valeurs.directeur_publication) {
+  const { nom: personne } = await vitrineDe(envDe(Astro.locals).DB, Astro.locals.tenant.id);
+  if (personne) valeurs.directeur_publication = personne;
+}
+const { champs, sections } = fusionnerMentions(MENTIONS.filter((m) => valeurs[m.cle]).map((m) => ({ ...m, titre: langue === 'en' ? m.en : m.fr, valeur: valeurs[m.cle] })), liste(page.c?.sections));
 const vide = champs.length === 0 && sections.length === 0;
 ---
 <Public langue={langue} titre={page.titre ?? `${l.titre} · ${nom}`} description={page.description}>
@@ -28,14 +34,14 @@ const vide = champs.length === 0 && sections.length === 0;
         <div class="prose">
           {champs.map((m) => (
             <>
-              <h2>{langue === 'en' ? m.en : m.fr}</h2>
-              {paragraphes(valeurs[m.cle]).map((p) => <p>{p}</p>)}
+              <h2>{m.titre}</h2>
+              {m.paragraphes.map((p) => <p>{p}</p>)}
             </>
           ))}
           {sections.map((s) => (
             <>
-              <h2>{chaine(s.titre)}</h2>
-              {paragraphes(chaine(s.texte)).map((p) => <p>{p}</p>)}
+              <h2>{s.titre}</h2>
+              {s.paragraphes.map((p) => <p>{p}</p>)}
             </>
           ))}
         </div>

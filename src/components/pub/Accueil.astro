@@ -5,6 +5,10 @@ import { chaine, chaines, liste, type PageLue } from '../../lib/site';
 import { insecable } from '../../lib/format';
 import { T, chemin, type Lg } from '../../lib/publang';
 
+import Fondateur from './Fondateur.astro';
+import { envDe } from '../../lib/mail';
+import { vitrineDe } from '../../lib/vitrine';
+
 interface Props { langue: Lg; page: PageLue }
 const { langue, page } = Astro.props;
 const nom = Astro.locals.tenant?.nom ?? "Labije Cab";
@@ -23,19 +27,25 @@ const cit = c?.citation ?? {};
 const faq = liste(c?.faq).filter((q) => chaine(q.question) && chaine(q.reponse));
 const fin = c?.final ?? {};
 const versContact = chemin('contact', langue);
+const situations = liste(c?.situations).filter((s) => chaine(s.titre));
+const vitrine = await vitrineDe(envDe(Astro.locals).DB, Astro.locals.tenant?.id, langue);
+const bureau = vitrine.photos.bureau;
 ---
 <Public langue={langue} titre={page.titre ?? `${nom}`} description={page.description}>
   {!c ? <PubVide cle="accueil" /> : (
     <>
       <section class="bloc-hero">
-        <div class="wrap">
-          {chaine(c.eyebrow) && <span class="etiquette">{c.eyebrow}</span>}
-          <h1>{avant}{i >= 0 && <em class="accent">{mot}</em>}{apres}</h1>
-          {chaine(c.intro) && <p>{c.intro}</p>}
-          <div class="actions-pub">
-            {chaine(c.cta_primaire) && <a class="btn-plein btn-appel" href={versContact}>{c.cta_primaire}</a>}
-            {chaine(c.cta_secondaire) && <a class="btn" href={chemin('approche', langue)}>{c.cta_secondaire}</a>}
+        <div class:list={['wrap', { 'avec-image': bureau }]}>
+          <div>
+            {chaine(c.eyebrow) && <span class="etiquette">{c.eyebrow}</span>}
+            <h1>{avant}{i >= 0 && <em class="accent">{mot}</em>}{apres}</h1>
+            {chaine(c.intro) && <p>{c.intro}</p>}
+            <div class="actions-pub">
+              {chaine(c.cta_primaire) && <a class="btn-plein btn-appel" href={versContact}>{c.cta_primaire}</a>}
+              {chaine(c.cta_secondaire) && <a class="btn" href={chemin('approche', langue)}>{c.cta_secondaire}</a>}
+            </div>
           </div>
+          {bureau && <img class="image-hero" src={bureau} alt={T[langue].bureau} />}
         </div>
       </section>
 
@@ -46,6 +56,24 @@ const versContact = chemin('contact', langue);
           </ul>
         </section>
       )}
+
+      {situations.length > 0 && (
+        <section class="bloc">
+          <div class="wrap">
+            <h2>{T[langue].situations}</h2>
+            <div class="colonnes" style={`--n: ${situations.length}`}>
+              {situations.map((s) => (
+                <div class="colonne">
+                  <h3>{chaine(s.titre)}</h3>
+                  <p>{chaine(s.texte)}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <Fondateur langue={langue} vitrine={vitrine} />
 
       {missions.length > 0 && (
         <section class="bloc">

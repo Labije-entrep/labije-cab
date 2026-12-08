@@ -1,0 +1,17 @@
+---
+import { chaine } from '../../lib/site';
+import { T, chemin, type Lg } from '../../lib/publang';
+
+/** L'invitation à prendre contact en bas de page. Sans texte saisi par le cabinet, un simple bouton. */
+interface Props { langue: Lg; final?: Record<string, unknown> | null }
+const { langue, final } = Astro.props;
+const f = final ?? {};
+---
+<section class="bloc alt">
+  <div class="wrap">
+    {chaine(f.eyebrow) && <span class="etiquette">{chaine(f.eyebrow)}</span>}
+    {chaine(f.titre) && <h2>{chaine(f.titre)}</h2>}
+    {chaine(f.texte) && <p>{chaine(f.texte)}</p>}
+    <div class="actions-pub"><a class="btn-plein" href={chemin('contact', langue)}>{chaine(f.cta) || T[langue].appel}</a></div>
+  </div>
+</section>

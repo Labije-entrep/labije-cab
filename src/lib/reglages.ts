@@ -123,6 +123,10 @@ export interface DefMention {
 
 export const MENTIONS: DefMention[] = [
   { cle: 'raison_sociale', libelle: 'Raison sociale', fr: 'Raison sociale', en: 'Company name', long: false, max: 200 },
+  {
+    cle: 'directeur_publication', libelle: 'Directeur de la publication', fr: 'Directeur de la publication', en: 'Publication director', long: false, max: 120,
+    aide: 'Vide : le nom saisi dans Mon site, « Vous et vos photos ».',
+  },
   { cle: 'orias', libelle: 'Numéro ORIAS', fr: 'Numéro ORIAS', en: 'ORIAS number', long: false, max: 40 },
   {
     cle: 'statut_reglementaire', libelle: 'Statut réglementaire', fr: 'Statut réglementaire', en: 'Regulatory status', long: true, max: 800,

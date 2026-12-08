@@ -45,6 +45,16 @@ export const MODELES: Modele[] = [
       { type: 'chaines', nom: 'preuves', libelle: 'Preuves', n: 4 },
       {
         type: 'liste',
+        nom: 'situations',
+        libelle: 'Situation type (« Vous êtes dans cette situation si… »)',
+        n: 3,
+        champs: [
+          { nom: 'titre', libelle: 'La situation, en quelques mots' },
+          { nom: 'texte', libelle: 'Ce que vous faites dans ce cas', long: true },
+        ],
+      },
+      {
+        type: 'liste',
         nom: 'missions',
         libelle: 'Mission',
         n: 3,
@@ -107,7 +117,35 @@ export const MODELES: Modele[] = [
       {
         type: 'liste',
         nom: 'piliers',
-        libelle: 'Pilier',
+        libelle: 'Étape de la méthode',
+        champs: [
+          { nom: 'titre', libelle: 'Titre (sans numéro : il est ajouté)' },
+          { nom: 'texte', libelle: 'Texte', long: true },
+        ],
+      },
+      {
+        type: 'liste',
+        nom: 'honoraires',
+        libelle: 'Ligne d’honoraires',
+        champs: [
+          { nom: 'prestation', libelle: 'Prestation' },
+          { nom: 'base', libelle: 'Base de calcul' },
+          { nom: 'montant', libelle: 'Montant' },
+        ],
+      },
+      {
+        type: 'groupe',
+        nom: 'honoraires_notes',
+        libelle: 'Honoraires : exemple et précisions',
+        champs: [
+          { nom: 'exemple', libelle: 'Un exemple en euros', long: true },
+          { nom: 'precision', libelle: 'Précisions', long: true },
+        ],
+      },
+      {
+        type: 'liste',
+        nom: 'convictions',
+        libelle: 'Conviction',
         champs: [
           { nom: 'titre', libelle: 'Titre' },
           { nom: 'texte', libelle: 'Texte', long: true },
@@ -142,6 +180,16 @@ export const MODELES: Modele[] = [
           { nom: 'texte', libelle: 'Texte', long: true },
         ],
       },
+      {
+        type: 'groupe',
+        nom: 'final',
+        libelle: 'Appel final',
+        champs: [
+          { nom: 'titre', libelle: 'Titre' },
+          { nom: 'texte', libelle: 'Texte', long: true },
+          { nom: 'cta', libelle: 'Bouton (vers /contact)' },
+        ],
+      },
     ],
   },
   {
@@ -160,16 +208,18 @@ export const MODELES: Modele[] = [
         champs: [
           { nom: 'adresse', libelle: 'Adresse', long: true },
           { nom: 'telephone', libelle: 'Téléphone' },
+          { nom: 'email', libelle: 'E-mail affiché sur le site' },
           { nom: 'horaires', libelle: 'Horaires', long: true },
         ],
       },
       {
         type: 'groupe',
         nom: 'confirmation',
-        libelle: 'Page de confirmation',
+        libelle: 'Page de confirmation et accusé de réception',
         champs: [
           { nom: 'titre', libelle: 'Titre' },
           { nom: 'texte', libelle: 'Texte', long: true },
+          { nom: 'delai', libelle: 'Délai de réponse annoncé par e-mail (ex. « sous deux jours ouvrés »)' },
         ],
       },
     ],

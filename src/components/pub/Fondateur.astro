@@ -1,0 +1,23 @@
+---
+import { paragraphes } from '../../lib/site';
+import { T, type Lg } from '../../lib/publang';
+import type { Vitrine } from '../../lib/vitrine';
+
+/** La personne du cabinet. Rien de saisi : le bloc n'existe pas (jamais de silhouette ni de nom de remplacement). */
+interface Props { langue: Lg; vitrine: Vitrine }
+const { langue, vitrine: v } = Astro.props;
+const portrait = v.photos.portrait;
+---
+{(v.nom || portrait) && (
+  <section class="bloc">
+    <div class:list={['wrap', 'fondateur', { 'sans-photo': !portrait }]}>
+      {portrait && <img class="portrait" src={portrait} alt={v.nom ?? T[langue].interlocuteur} loading="lazy" />}
+      <div>
+        <span class="etiquette">{T[langue].interlocuteur}</span>
+        {v.nom && <h2>{v.nom}</h2>}
+        {v.fonction && <p class="fonction">{v.fonction}</p>}
+        {paragraphes(v.presentation ?? '').map((p) => <p>{p}</p>)}
+      </div>
+    </div>
+  </section>
+)}

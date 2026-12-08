@@ -107,3 +107,34 @@
 /* Aperçu d'une page avant publication (gestionnaire). */
 .pub .bandeau-apercu { margin: 0; max-width: none; padding: var(--espace-s) var(--espace-m); display: flex; gap: var(--espace-m); flex-wrap: wrap; justify-content: center; background: var(--appel); color: var(--sur-appel); }
 .bandeau-apercu a { color: inherit; text-decoration: underline; }
+
+/* La personne, les lieux, les honoraires, la signature d'une note. */
+.avec-image { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--espace-xl); align-items: center; }
+.image-hero, .image-ville { display: block; width: 100%; object-fit: cover; }
+.image-hero { aspect-ratio: 4 / 3; }
+.image-ville { aspect-ratio: 3 / 2; margin-top: var(--espace-l); }
+.fondateur { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: var(--espace-xl); align-items: start; }
+.fondateur.sans-photo { grid-template-columns: minmax(0, 1fr); }
+.fondateur h2 { margin-top: var(--espace-s); }
+.fondateur .fonction { color: var(--accent); }
+.portrait { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; }
+.honoraires { width: 100%; max-width: 48rem; border-collapse: collapse; margin: 0 0 var(--espace-l); font-variant-numeric: tabular-nums; }
+.honoraires th, .honoraires td { text-align: left; vertical-align: top; padding: var(--espace-s) var(--espace-s) var(--espace-s) 0; border-bottom: 1px solid var(--filet); }
+.honoraires thead th { font-size: 0.875rem; font-weight: 400; color: var(--texte-2); }
+.honoraires tbody th { font-weight: 400; }
+.honoraires .montant { font-family: var(--serif); font-size: 1.25rem; }
+.pub .precision { color: var(--texte-2); font-size: 0.9375rem; }
+.facultatif { color: var(--texte-2); font-weight: 400; }
+.pub .signature { margin-top: var(--espace-xl); font-family: var(--serif); font-size: 1.125rem; }
+.pub .mention-risques { font-size: 0.875rem; color: var(--texte-2); border-top: 1px solid var(--filet); padding-top: var(--espace-s); }
+.coord a { text-decoration: underline; }
+
+@media (max-width: 48rem) {
+  .avec-image, .fondateur { grid-template-columns: minmax(0, 1fr); }
+  .portrait { max-width: 16rem; }
+  .honoraires thead { position: absolute; left: -9999px; }
+  .honoraires, .honoraires tbody, .honoraires tr, .honoraires th, .honoraires td { display: block; }
+  .honoraires tr { border-bottom: 1px solid var(--filet); padding: var(--espace-s) 0; }
+  .honoraires th, .honoraires td { border-bottom: 0; padding: 0; }
+  .honoraires td::before { content: attr(data-libelle) ' : '; color: var(--texte-2); font-family: var(--sans, inherit); font-size: 0.875rem; }
+}

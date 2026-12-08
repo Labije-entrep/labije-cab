@@ -62,3 +62,33 @@ Aucun mot de passe n'est nécessaire : un lien de connexion vous est envoyé par
 ${signature(cabinet, o.conseiller)}`,
   };
 }
+
+/**
+ * L'accusé de réception d'un message envoyé par le site. Il part vers une adresse saisie par un inconnu : il ne reprend AUCUN
+ * texte du formulaire (ni nom, ni objet, ni message), pour que le site ne serve jamais à faire écrire n'importe quoi à n'importe qui.
+ */
+export function courrielAccuse(o: { cabinet: string; langue: 'fr' | 'en'; delai?: string | null; conseiller?: string | null }): Courriel {
+  const cabinet = uneLigne(o.cabinet);
+  const delai = o.delai ? uneLigne(o.delai) : '';
+  return o.langue === 'en'
+    ? {
+        sujet: `${cabinet}: we have received your message`,
+        texte: `Hello,
+
+We have received the message sent to us from our website. We will reply ${delai || 'as soon as possible'}.
+
+If you did not send it, you can ignore this e-mail.
+
+${signature(cabinet, o.conseiller)}`,
+      }
+    : {
+        sujet: `${cabinet} : votre message est bien arrivé`,
+        texte: `Bonjour,
+
+Nous avons bien reçu le message qui nous a été envoyé depuis notre site. Nous vous répondons ${delai || 'dès que possible'}.
+
+Si vous n'êtes pas à l'origine de ce message, ignorez cet e-mail.
+
+${signature(cabinet, o.conseiller)}`,
+      };
+}
