@@ -11,6 +11,9 @@ import { courbe } from '../src/lib/espace';
 import { preparerRapport, empreinteRapport, pdfDe, suiviTrimestre, journalRemises } from '../src/lib/rapport';
 import { ecrivable } from '../src/lib/rapport-pdf';
 import { tenantParHote, utilisateurParId } from '../src/lib/db';
+import { traiter } from '../src/lib/gestion';
+import { points as enPoints } from '../src/lib/format';
+import { readFileSync } from 'node:fs';
 
 const pt = (date: string, valeur: number, verse: number) => ({ id: date, portefeuille_id: 'p', date, valeur_cents: valeur, versements_cumules_cents: verse });
 
@@ -173,3 +176,80 @@ test('l’accueil et les pages du client se construisent, avec ou sans données'
     assert.equal(r.statut, 200, chemin);
   }
 });
+
+const formulaire = (o: Record<string, string>): FormData => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(o)) f.set(k, v);
+  return f;
+};
+
+test('la répartition du rapport est celle de l’arrêté du trimestre, jamais une postérieure', async () => {
+  const { db, a, b, tenant, viewer } = await monde();
+  const d = a.donnees;
+  const poser = (pf: string, date: string, montant: number) =>
+    db.exec('INSERT INTO repartition_arretee (portefeuille_id, date, classe, montant_cents) VALUES (?, ?, ?, ?)', pf, date, 'liquidites', montant);
+  const preparer = async () => (await preparerRapport(db, tenant, viewer, T, ''))!;
+
+  // Seule une répartition postérieure existe : la section est omise et le gestionnaire sait quoi saisir.
+  poser(d.portefeuille, '2026-07-31', 99_000_00);
+  let p = await preparer();
+  assert.deepEqual(p.donnees.portefeuilles, []);
+  assert.deepEqual(p.repartitionsManquantes.map((m) => [m.portefeuilleId, m.date]), [[d.portefeuille, '2026-06-30']]);
+
+  poser(d.portefeuille, '2026-06-30', 105_000_00);
+  poser(b.donnees.portefeuille, '2026-06-30', 1);
+  p = await preparer();
+  assert.deepEqual(p.donnees.portefeuilles.map((x) => [x.arreteLe, x.classes.map((c) => c.montantCents)]), [['2026-06-30', [105_000_00]]]);
+  assert.deepEqual(p.repartitionsManquantes, []);
+  // Un autre cabinet ne lit rien de ces instantanés, même avec le bon identifiant de client.
+  const autre = (await tenantParHote(db, b.hote))!;
+  assert.deepEqual((await preparerRapport(db, autre, viewer, T, ''))!.donnees.portefeuilles, []);
+
+  // Un rendez-vous déjà passé au jour d'établissement n'est pas annoncé comme prévu.
+  db.exec("INSERT INTO fiche (utilisateur_id, prochain_point) VALUES (?, '2026-07-15') ON CONFLICT(utilisateur_id) DO UPDATE SET prochain_point = excluded.prochain_point", viewer.id);
+  assert.equal((await preparerRapport(db, tenant, viewer, T, '', '2026-07-10'))!.donnees.prochainPoint, '2026-07-15');
+  assert.equal((await preparerRapport(db, tenant, viewer, T, '', '2026-12-08'))!.donnees.prochainPoint, null);
+  assert.equal(enPoints(-902), '−9,02\u202fpts');
+  assert.equal(enPoints(24), '+0,24\u202fpts');
+});
+
+test('un arrêté conserve la répartition ; saisi pour une date passée, il ne fait pas reculer les valeurs actuelles', async () => {
+  const { db, a } = await monde();
+  const d = a.donnees;
+  const arreter = async (date: string, valo: string) => {
+    const saisie = { pf: d.portefeuille, date, e0_id: d.enveloppe, l0_id: d.ligne, l0_valo: valo, e0_perf: '', valeur: valo, valeur_init: '', verse: '' };
+    const vu = await traiter(db, a.id, d.viewer, 'arrete', formulaire(saisie));
+    assert.ok(vu.apercu, JSON.stringify(vu.erreurs));
+    const ok = await traiter(db, a.id, d.viewer, 'arrete', formulaire({ ...saisie, confirmer: '1', vu: vu.apercu!.empreinte! }));
+    assert.equal(ok.apercu, undefined, JSON.stringify(ok.erreurs));
+    return vu.apercu!;
+  };
+  const instantane = (date: string) =>
+    db.un<{ m: number | null }>('SELECT SUM(montant_cents) AS m FROM repartition_arretee WHERE portefeuille_id = ? AND date = ?', d.portefeuille, date)!.m;
+  const ligne = () => db.un<{ v: number; le: string }>('SELECT valorisation_cents AS v, arrete_le AS le FROM ligne WHERE id = ?', d.ligne)!;
+
+  assert.equal((await arreter('2026-07-31', '70000,00')).posterieur, null);
+  assert.equal(instantane('2026-07-31'), 70_000_00);
+
+  assert.equal((await arreter('2026-06-30', '60000,00')).posterieur, '2026-07-31');
+  assert.equal(instantane('2026-06-30'), 60_000_00);
+  assert.equal(instantane('2026-07-31'), 70_000_00);
+  assert.deepEqual({ ...ligne() }, { v: 70_000_00, le: '2026-07-31' });
+
+  // Retirer le point d'une date retire la répartition conservée ce jour-là, et elle seule.
+  const point = db.un<{ id: string }>("SELECT id FROM point WHERE portefeuille_id = ? AND date = '2026-06-30'", d.portefeuille)!;
+  await traiter(db, a.id, d.viewer, 'suppr_point', formulaire({ pf: d.portefeuille, id: point.id }));
+  assert.equal(instantane('2026-06-30'), null);
+  assert.equal(instantane('2026-07-31'), 70_000_00);
+});
+
+test('à la migration, la répartition actuelle devient le premier instantané, à sa date', () => {
+  const db = baseNeuve('0024');
+  const { A: a } = troisCabinets(db);
+  db.brut.exec(readFileSync(new URL('../migrations/0025_repartition_arretee.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(
+    db.tous('SELECT date, classe, montant_cents FROM repartition_arretee WHERE portefeuille_id = ?', a.donnees.portefeuille).map((r) => ({ ...r })),
+    [{ date: '2026-05-31', classe: 'liquidites', montant_cents: 5_000_000 }],
+  );
+});
+

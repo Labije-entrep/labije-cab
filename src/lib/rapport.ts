@@ -3,12 +3,13 @@
 // (viewer) est de son cabinet ; chaque lecture reste bornée au locataire.
 
 import {
-  ciblesDuViewer, enveloppesDuViewer, ficheDuViewer, lignesDesEnveloppes, mouvementsDuViewer, pointsDuViewer, portefeuillesDuViewer,
-  type Base, type Tenant, type Utilisateur,
+  ciblesDuViewer, ficheDuViewer, mouvementsDuViewer, pointsDuViewer, portefeuillesDuViewer,
+  type Base, type Ligne, type Tenant, type Utilisateur,
 } from './db';
 import { performances, pointsConsolides, repartition, type Performances } from './espace';
 import { cleLogoDuCabinet, supprimer, type Bucket } from './fichiers';
 import { dateCourte } from './format';
+import { aujourdhuiParis } from './dates';
 import { libellesDe } from './listes';
 import { courrielRapport } from './courriels';
 import { creerMailer, envDe } from './mail';
@@ -70,6 +71,10 @@ export interface DonneesRapport {
   libelle: string;
   debut: string;
   fin: string;
+  /** Jour d'établissement : ce qui n'est pas daté du trimestre (en cours, cibles, liquidités) est celui de ce jour, et le dit. */
+  etabliLe: string;
+  /** Le client a plusieurs portefeuilles : chaque tableau de répartition dit lequel. */
+  plusieursPortefeuilles: boolean;
   /** Date du dernier arrêté jusqu'à la fin du trimestre, et la valeur à cette date. */
   arreteLe: string | null;
   valeurCents: number | null;
@@ -93,9 +98,13 @@ export interface Preparation {
   bloquant: string | null;
   /** À lire avant de publier. */
   avertissements: string[];
+  /** Portefeuilles sans répartition conservée à la date de leur arrêté : omise du rapport tant que l'arrêté n'est pas saisi. */
+  repartitionsManquantes: { portefeuilleId: string; libelle: string; date: string }[];
 }
 
-export async function preparerRapport(db: Base, tenant: Tenant, viewer: Utilisateur, trimestre: string, commentaire: string): Promise<Preparation | null> {
+export async function preparerRapport(
+  db: Base, tenant: Tenant, viewer: Utilisateur, trimestre: string, commentaire: string, etabliLe = aujourdhuiParis(),
+): Promise<Preparation | null> {
   const debut = debutTrimestre(trimestre);
   const fin = finTrimestre(trimestre);
   if (!debut || !fin) return null;
@@ -115,27 +124,47 @@ export async function preparerRapport(db: Base, tenant: Tenant, viewer: Utilisat
   if (!bloquant && dernier!.date < fin) {
     avertissements.push(`Le dernier arrêté du trimestre est daté du ${dateCourte(dernier!.date)}, pas du ${dateCourte(fin)} : les chiffres s'arrêtent à cette date.`);
   }
-  if (!bloquant) {
-    for (const p of portefeuilles) {
-      const siens = bruts.filter((x) => x.portefeuille_id === p.id && x.date <= fin);
-      const sien = siens.length ? siens[siens.length - 1].date : null;
-      if (sien && sien < debut) avertissements.push(`« ${p.libelle} » n'a pas d'arrêté dans le trimestre : sa valeur du ${dateCourte(sien)} est reportée.`);
+  // Un portefeuille archivé sort des totaux, y compris d'un trimestre où il comptait : on le dit.
+  const tous = await portefeuillesDuViewer(db, tenant.id, viewer.id, true);
+  const tousPoints = tous.some((p) => p.archive) ? await pointsDuViewer(db, tenant.id, viewer.id, null, true) : [];
+  for (const p of tous.filter((x) => x.archive)) {
+    if (tousPoints.some((x) => x.portefeuille_id === p.id && x.date >= debut && x.date <= fin)) {
+      avertissements.push(`« ${p.libelle} », archivé, avait un arrêté dans ce trimestre : il n'est pas compté dans le rapport.`);
     }
   }
 
+  // La répartition est celle conservée à la date de l'arrêté de chaque portefeuille, jamais celle d'aujourd'hui.
+  const { results: instantanes } = await db
+    .prepare(
+      `SELECT r.portefeuille_id, r.date, r.classe, r.montant_cents FROM repartition_arretee r
+         JOIN portefeuille p ON p.id = r.portefeuille_id WHERE p.tenant_id = ? AND p.viewer_id = ? ORDER BY r.classe`,
+    )
+    .bind(tenant.id, viewer.id)
+    .all<{ portefeuille_id: string; date: string; classe: string; montant_cents: number }>();
   const nomClasse = (await libellesDe(db, tenant.id, 'classe_actif')).lire;
   const nomStatut = (await libellesDe(db, tenant.id, 'statut_mouvement')).lire;
   const details: DonneesRapport['portefeuilles'] = [];
+  const repartitionsManquantes: Preparation['repartitionsManquantes'] = [];
   for (const p of portefeuilles) {
-    const enveloppes = await enveloppesDuViewer(db, tenant.id, viewer.id, p.id);
-    const lignes = await lignesDesEnveloppes(db, enveloppes.map((e) => e.id));
-    if (!lignes.length) continue;
-    const arreteLe = lignes.map((l) => l.arrete_le).reduce((a, b) => (a < b ? a : b));
-    if (arreteLe > fin) avertissements.push(`La répartition de « ${p.libelle} » est celle du ${dateCourte(arreteLe)}, postérieure au trimestre : le rapport indique cette date.`);
-    const classes = repartition(lignes, await ciblesDuViewer(db, tenant.id, viewer.id, p.id));
+    const siens = bruts.filter((x) => x.portefeuille_id === p.id && x.date <= fin);
+    const sien = siens.length ? siens[siens.length - 1].date : null;
+    if (!bloquant && sien && sien < debut) avertissements.push(`« ${p.libelle} » n'a pas d'arrêté dans le trimestre : sa valeur du ${dateCourte(sien)} est reportée.`);
+    const date = sien && sien >= debut ? sien : null;
+    const rangees = instantanes.filter((x) => x.portefeuille_id === p.id && x.date === date);
+    if (!date || !rangees.length) {
+      // Rien à réclamer à un portefeuille qui n'a jamais eu de lignes.
+      if (!bloquant && instantanes.some((x) => x.portefeuille_id === p.id)) {
+        repartitionsManquantes.push({ portefeuilleId: p.id, libelle: p.libelle, date: date ?? fin });
+      }
+      continue;
+    }
+    const classes = repartition(
+      rangees.map((x) => ({ classe: x.classe, valorisation_cents: x.montant_cents }) as Ligne),
+      await ciblesDuViewer(db, tenant.id, viewer.id, p.id),
+    );
     details.push({
       libelle: p.libelle,
-      arreteLe,
+      arreteLe: date,
       classes: classes.map((c) => ({ nom: nomClasse(c.classe), montantCents: c.montant, partBp: c.partBp, cibleBp: c.cibleBp, ecartBp: c.ecartBp })),
     });
   }
@@ -153,6 +182,8 @@ export async function preparerRapport(db: Base, tenant: Tenant, viewer: Utilisat
     libelle: libelleTrimestre(trimestre),
     debut,
     fin,
+    etabliLe,
+    plusieursPortefeuilles: portefeuilles.length > 1,
     arreteLe: dernier?.date ?? null,
     valeurCents: dernier?.valeur_cents ?? null,
     perf: performances(points, debut, fin),
@@ -164,14 +195,14 @@ export async function preparerRapport(db: Base, tenant: Tenant, viewer: Utilisat
       .reverse()
       .map((m) => ({ date: m.date, libelle: m.libelle, montantCents: m.montant_cents })),
     enCours: mouvements.filter((m) => m.en_cours === 1).map((m) => ({ libelle: m.libelle, statut: nomStatut(m.statut), montantCents: m.montant_cents })),
-    prochainPoint: fiche?.prochain_point && fiche.prochain_point > fin ? fiche.prochain_point : null,
+    prochainPoint: fiche?.prochain_point && fiche.prochain_point > fin && fiche.prochain_point >= etabliLe ? fiche.prochain_point : null,
     honoraires: honoraires.filter((h) => h.date >= debut).map((h) => ({ date: h.date, libelle: h.libelle, montantCents: h.montant_cents })),
     honorairesAnneeCents: honoraires.reduce((s, h) => s + h.montant_cents, 0),
     liquiditesCents: fiche?.liquidites_dispo_cents ?? null,
     conseiller,
     commentaire,
   };
-  return { donnees, bloquant, avertissements };
+  return { donnees, bloquant, avertissements, repartitionsManquantes };
 }
 
 /** Ce qui sera publié, résumé en une empreinte : on ne publie que ce qui a été montré (même règle que l'arrêté). */

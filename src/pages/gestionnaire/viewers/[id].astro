@@ -14,7 +14,7 @@ import {
   ficheDuViewer, enveloppesDuViewer, lignesDesEnveloppes, ciblesDuViewer, pointsDuViewer, mouvementsDuViewer, portefeuillesDuViewer,
   documentsDuViewer,
 } from '../../../lib/db';
-import { euros, pourcent, dateCourte } from '../../../lib/format';
+import { euros, pourcent, points as enPoints, dateCourte } from '../../../lib/format';
 import { LIMITE_PDF, MESSAGES_REFUS } from '../../../lib/fichiers';
 import { dernierTrimestreClos, libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
 import { aujourdhuiParis } from '../../../lib/dates';
@@ -444,6 +444,7 @@ let compteur = 0;
                 </p>
               )}
               {apercu.remplace && <p class="info">Un point existe déjà à cette date : il sera remplacé.</p>}
+              {apercu.posterieur && <p class="info">Des valeurs plus récentes existent (au {dateCourte(apercu.posterieur)}). Cet arrêté complète l’historique et la répartition à sa date ; les valeurs actuelles des enveloppes et des lignes ne changent pas.</p>}
             </div>
           )}
           <div class="actions">
@@ -677,7 +678,7 @@ let compteur = 0;
               <thead><tr><th>Classe</th><th class="num">Cible</th><th class="num">Actuel</th><th class="num">Écart</th></tr></thead>
               <tbody>
                 {ecarts.map((x) => (
-                  <tr><td>{nomClasse(x.classe)}</td><td class="num">{pourcent(x.cible_bp)}</td><td class="num">{pourcent(x.actuel_bp)}</td><td class="num">{signe(x.ecart_bp)}</td></tr>
+                  <tr><td>{nomClasse(x.classe)}</td><td class="num">{pourcent(x.cible_bp)}</td><td class="num">{pourcent(x.actuel_bp)}</td><td class="num">{enPoints(x.ecart_bp)}</td></tr>
                 ))}
               </tbody>
             </table>

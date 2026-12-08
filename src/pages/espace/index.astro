@@ -6,7 +6,7 @@ import {
   ciblesDuViewer, documentsDuViewer, enveloppesDuViewer, ficheDuViewer, lignesDesEnveloppes,
   mouvementsDuViewer, pointsDuViewer, portefeuillesDuViewer,
 } from '../../lib/db';
-import { dateCourte, dateLongue, euros, moisAn, pourcent } from '../../lib/format';
+import { dateCourte, dateLongue, euros, moisAn, points as enPoints, pourcent } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
 import { conseillerDe } from '../../lib/rapport';
@@ -165,7 +165,7 @@ const nouveau = !perf || perf.origine.bp === null;
                   {!choix.consolide && cibles.length > 0 && (
                     <>
                       <td class="num">{c.cibleBp === null ? '—' : pourcent(c.cibleBp)}</td>
-                      <td class={`num ${c.ecartBp !== null && c.ecartBp > 0 ? 'laiton' : 'sec'}`}>{c.ecartBp === null ? '—' : signeBp(c.ecartBp)}</td>
+                      <td class={`num ${c.ecartBp !== null && c.ecartBp > 0 ? 'laiton' : 'sec'}`}>{c.ecartBp === null ? '—' : enPoints(c.ecartBp)}</td>
                     </>
                   )}
                 </tr>

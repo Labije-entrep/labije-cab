@@ -181,6 +181,19 @@ INSERT INTO cible (id, portefeuille_id, classe, cible_bp, rang) VALUES
 
 -- 36 points mensuels (fin de mois), de 100,0 à 127,0 (100 = 1 000 000 €), creux en 2024.
 -- Les versements cumulés suivent les apports et le retrait de la section mouvement.
+-- La répartition conservée aux arrêtés : fin septembre (rapport du 3e trimestre) et fin octobre (les lignes ci-dessus).
+INSERT INTO repartition_arretee (portefeuille_id, date, classe, montant_cents) VALUES
+  ('pf_claire', '2026-09-30', 'actions',        32000000),
+  ('pf_claire', '2026-09-30', 'obligations',    38500000),
+  ('pf_claire', '2026-09-30', 'immobilier',     30000000),
+  ('pf_claire', '2026-09-30', 'private_equity', 11500000),
+  ('pf_claire', '2026-09-30', 'liquidites',     13000000),
+  ('pf_claire', '2026-10-31', 'actions',        33000000),
+  ('pf_claire', '2026-10-31', 'obligations',    39000000),
+  ('pf_claire', '2026-10-31', 'immobilier',     30000000),
+  ('pf_claire', '2026-10-31', 'private_equity', 12000000),
+  ('pf_claire', '2026-10-31', 'liquidites',     13000000);
+
 INSERT INTO point (id, portefeuille_id, date, valeur_cents, versements_cumules_cents) VALUES
   ('pt_01', 'pf_claire', '2023-11-30', 100000000,  95000000),
   ('pt_02', 'pf_claire', '2023-12-31', 100800000,  95000000),

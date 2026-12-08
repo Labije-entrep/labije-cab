@@ -83,6 +83,13 @@ const lectureSeule = c.utilisateur.role === 'lecture';
   {publie && <p class="info">Un rapport est déjà en ligne pour ce trimestre (publié le {dateCourte(publie.publie_le)}). Publier à nouveau le remplacera.</p>}
   {prep.bloquant && <p class="info alerte" role="alert">{prep.bloquant} <a href={`${base}?onglet=arrete`}>Saisir un arrêté</a></p>}
   {prep.avertissements.map((a) => <p class="info alerte">{a}</p>)}
+  {prep.repartitionsManquantes.map((m) => (
+    <p class="info alerte">
+      Pas de répartition de « {m.libelle} » au {dateCourte(m.date)} : elle ne figurera pas dans le rapport. Pour l’ajouter,
+      {' '}<a href={`${base}?onglet=arrete&pf=${encodeURIComponent(m.portefeuilleId)}&date=${m.date}`}>saisissez l’arrêté au {dateCourte(m.date)}</a>
+      {' '}avec les valeurs des lignes à cette date (les valeurs plus récentes ne seront pas modifiées).
+    </p>
+  ))}
 
   <h2>1. Les chiffres</h2>
   <p class="aide">Tirés de vos arrêtés, honoraires et mouvements. Ce qui manque n’apparaît pas dans le rapport.</p>
@@ -94,7 +101,7 @@ const lectureSeule = c.utilisateur.role === 'lecture';
     <div><dt>Versements et retraits du trimestre</dt><dd>{d.perf.trimestre.versementsCents === null ? '—' : signe(d.perf.trimestre.versementsCents)}</dd></div>
     <div><dt>Honoraires prélevés sur le trimestre</dt><dd>{euros(d.honoraires.reduce((s, h) => s + h.montantCents, 0))}</dd></div>
     <div><dt>Opérations réalisées / en cours</dt><dd>{d.realises.length} / {d.enCours.length}</dd></div>
-    <div><dt>Liquidités disponibles</dt><dd>{d.liquiditesCents === null ? 'non renseignées' : euros(d.liquiditesCents)}</dd></div>
+    <div><dt>Liquidités disponibles à ce jour</dt><dd>{d.liquiditesCents === null ? 'non renseignées' : euros(d.liquiditesCents)}</dd></div>
   </dl>
 
   <h2>2. Votre mot</h2>

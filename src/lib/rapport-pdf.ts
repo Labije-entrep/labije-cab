@@ -2,7 +2,7 @@
 // (Times et Helvetica), qui couvrent le français et le symbole euro sans rien embarquer ; un caractère hors de leur jeu est simplifié.
 
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
-import { dateCourte, dateLongue, euros, pourcent } from './format';
+import { dateCourte, dateLongue, euros, points, pourcent } from './format';
 import { contraste, normaliserHex } from './personnalisation';
 import type { DonneesRapport } from './rapport';
 
@@ -22,7 +22,7 @@ const L = 595.28;
 const H = 841.89;
 const M = 48;
 const LARGEUR = L - 2 * M;
-const PIED = 56;
+const PIED = 40;
 
 const ACCENT_DEFAUT = '#1f5c63';
 const hex = (h: string): RGB => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
@@ -151,7 +151,7 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
   };
   const section = (nom: string, hauteurMini = 60) => {
     place(hauteurMini + 34);
-    y -= 30;
+    y -= 26;
     ecrire(nom, M, 14, serif, accent);
     y -= 7;
     trait(y);
@@ -218,6 +218,8 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
     d.arreteLe ? `Du ${dateLongue(d.debut)} au ${dateLongue(d.fin)} · valeurs arrêtées au ${dateLongue(d.arreteLe)}` : `Du ${dateLongue(d.debut)} au ${dateLongue(d.fin)}`,
     M, 10, sans, GRIS,
   );
+  y -= 13;
+  ecrire(`Établi le ${dateLongue(d.etabliLe)}`, M, 9, sans, GRIS);
 
   // ------------------------------------------------ en un coup d'œil
   const chiffres: { nom: string; valeur: string; sous?: string; couleur?: RGB }[] = [];
@@ -299,7 +301,7 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
     for (const pf of d.portefeuilles) {
       place(hauteurDe(pf));
       y -= 18;
-      ecrire(d.portefeuilles.length > 1 ? `${pf.libelle} · au ${dateCourte(pf.arreteLe)}` : `Au ${dateCourte(pf.arreteLe)}`, M, 10, gras);
+      ecrire(d.plusieursPortefeuilles ? `${pf.libelle} · au ${dateCourte(pf.arreteLe)}` : `Au ${dateCourte(pf.arreteLe)}`, M, 10, gras);
       const avecCible = pf.classes.some((c) => c.cibleBp !== null);
       const colonnes: Colonne[] = avecCible
         ? [{ titre: 'CLASSE', largeur: LARGEUR - 300 }, { titre: 'MONTANT', largeur: 100, droite: true }, { titre: 'PART', largeur: 66, droite: true }, { titre: 'CIBLE', largeur: 66, droite: true }, { titre: 'ÉCART', largeur: 68, droite: true }]
@@ -307,13 +309,23 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
       tableau(
         colonnes,
         pf.classes.map((c) => ({
-          cellules: [c.nom, euros(c.montantCents), pourcent(c.partBp), ...(avecCible ? [c.cibleBp === null ? '-' : pourcent(c.cibleBp), c.ecartBp === null ? '-' : signe(c.ecartBp)] : [])],
+          cellules: [c.nom, euros(c.montantCents), pourcent(c.partBp), ...(avecCible ? [c.cibleBp === null ? '-' : pourcent(c.cibleBp), c.ecartBp === null ? '-' : points(c.ecartBp)] : [])],
         })),
       );
+    }
+    // Les parts sont celles des lignes détaillées : si elles ne font pas le patrimoine, le rapport le dit.
+    const detaille = d.portefeuilles.reduce((s, pf) => s + pf.classes.reduce((t, c) => t + c.montantCents, 0), 0);
+    if (d.valeurCents !== null && detaille !== d.valeurCents) {
+      y -= 4;
+      paragraphe(`Détail par classe d'actifs : ${euros(detaille)}, pour un patrimoine de ${euros(d.valeurCents)} au ${dateCourte(d.arreteLe!)}.`, 9, GRIS);
     }
     if (d.regle) {
       y -= 4;
       paragraphe(`Règle de rééquilibrage convenue : ${d.regle}`, 9, GRIS);
+    }
+    if (d.regle || d.portefeuilles.some((pf) => pf.classes.some((c) => c.cibleBp !== null))) {
+      y -= 2;
+      paragraphe(`Cible et règle de rééquilibrage en vigueur le ${dateCourte(d.etabliLe)}, jour d'établissement du rapport.`, 8, GRIS);
     }
   }
 
@@ -327,6 +339,7 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
   }
   if (d.enCours.length || d.prochainPoint) {
     section('Ce qui est prévu', 40);
+    paragraphe(`À la date d'établissement du rapport (${dateCourte(d.etabliLe)}).`, 8, GRIS);
     if (d.enCours.length) {
       tableau(
         [{ titre: 'OPÉRATION', largeur: LARGEUR - 240 }, { titre: 'AVANCEMENT', largeur: 140 }, { titre: 'MONTANT', largeur: 100, droite: true }],
@@ -353,17 +366,19 @@ export async function rendrePdf(d: DonneesRapport, o: OptionsPdf): Promise<Uint8
     paragraphe(`Total du trimestre : ${euros(trimestre)}. Depuis le 1er janvier : ${euros(d.honorairesAnneeCents)}. Ces montants sont déjà déduits des valeurs et des performances.`, 9, GRIS);
   }
   if (d.liquiditesCents !== null) {
-    section('Liquidités disponibles', 30);
+    section('Liquidités disponibles', 40);
     paragraphe(euros(d.liquiditesCents), 12);
+    paragraphe(`À la date d'établissement du rapport (${dateCourte(d.etabliLe)}).`, 8, GRIS);
   }
 
   // ------------------------------------------------ contact et mentions
   const c = d.conseiller;
   if (c.nom || c.telephone || c.email) {
-    section('Votre conseiller', 30);
+    section('Votre conseiller', 56); // avec la mention qui suit : jamais une ligne seule sur une page
     paragraphe([c.nom, c.telephone, c.email].filter(Boolean).join(' · '));
   }
   y -= 14;
+  place(30);
   paragraphe(
     'Les valorisations présentées sont indicatives et ne se substituent pas aux relevés officiels des établissements. Les performances passées ne préjugent pas des performances futures.',
     8, GRIS,
