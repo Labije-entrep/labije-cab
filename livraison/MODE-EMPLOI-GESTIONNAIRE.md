@@ -52,7 +52,7 @@ Ouvrez la fiche du client (clic sur son nom dans le tableau de bord). Ses donné
 
 ## 5. Importer des lignes en masse
 
-Menu **Import CSV**. Le fichier est en UTF-8, séparé par des points-virgules, avec la virgule comme séparateur décimal et les dates au format AAAA-MM-JJ. Colonnes dans l'ordre : `viewer_email`, `enveloppe`, `ligne`, `classe`, `valorisation_eur`, `pv_eur`, `frais_pct`, `arrete_le`, puis `portefeuille` (facultative). 250 lignes au plus, 500 Ko au plus. Les clients doivent exister avant l'import. L'écran affiche un aperçu : **rien n'est écrit tant que vous n'avez pas confirmé**.
+Rubrique **Clients**, bouton **Importer un CSV** ; un fichier modèle se télécharge sur la page. Le fichier est en UTF-8, séparé par des points-virgules, avec la virgule comme séparateur décimal et les dates au format JJ/MM/AAAA (ou AAAA-MM-JJ). Colonnes dans l'ordre : `client_email`, `enveloppe`, `ligne`, `classe`, `valorisation_eur`, `pv_eur`, `frais_pct`, `arrete_le`, puis `portefeuille` (facultative). 250 lignes au plus, 500 Ko au plus. Les clients doivent exister avant l'import. L'écran affiche un aperçu : **rien n'est écrit tant que vous n'avez pas confirmé**.
 
 ## 6. Suivre vos contacts (module Pilotage)
 

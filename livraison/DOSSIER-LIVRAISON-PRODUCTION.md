@@ -192,7 +192,7 @@ Notez le `database_id` renvoyé par la première commande et reportez-le **dans 
 npx wrangler d1 migrations apply labije-cab --remote -c wrangler.prod.toml
 ```
 
-**Preuve :** toutes les migrations (0001 à 0019) sont cochées. **Prenez ensuite un point de restauration** : `npx wrangler d1 time-travel info labije-cab` et notez la ligne « bookmark ».
+**Preuve :** toutes les migrations (0001 à 0026) sont cochées. **Prenez ensuite un point de restauration** : `npx wrangler d1 time-travel info labije-cab` et notez la ligne « bookmark ».
 
 ### Étape 4. Poser les secrets et les variables
 

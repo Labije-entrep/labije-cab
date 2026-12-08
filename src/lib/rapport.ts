@@ -30,7 +30,7 @@ export interface Conseiller {
   email: string | null;
 }
 
-/** Les coordonnées saisies dans Réglages > Identité ; à défaut, le téléphone de la page Contact du site. */
+/** Les coordonnées saisies dans Réglages > Identité ; à défaut, le téléphone et l’e-mail de la page Contact du site. */
 export async function conseillerDe(db: Base, tenantId: string): Promise<Conseiller> {
   const { results } = await db
     .prepare("SELECT cle, valeur FROM reglage WHERE tenant_id = ? AND cle IN ('conseiller_nom', 'conseiller_telephone', 'conseiller_email')")
@@ -38,19 +38,23 @@ export async function conseillerDe(db: Base, tenantId: string): Promise<Conseill
     .all<{ cle: string; valeur: string }>();
   const lu = new Map(results.map((r) => [r.cle, r.valeur]));
   let telephone = lu.get('conseiller_telephone') || null;
-  if (!telephone) {
+  let email = lu.get('conseiller_email') || null;
+  if (!telephone || !email) {
+    // À défaut, les coordonnées publiées sur la page Contact : le client a toujours un moyen de joindre le cabinet.
     const page = await db
       .prepare("SELECT contenu_json FROM page_contenu WHERE tenant_id = ? AND cle = 'contact' AND langue = 'fr'")
       .bind(tenantId)
       .first<{ contenu_json: string }>();
+    const texte = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     try {
-      const t = (JSON.parse(page?.contenu_json ?? '{}') as { coordonnees?: { telephone?: unknown } }).coordonnees?.telephone;
-      telephone = typeof t === 'string' && t.trim() ? t.trim() : null;
+      const c = (JSON.parse(page?.contenu_json ?? '{}') as { coordonnees?: { telephone?: unknown; email?: unknown } }).coordonnees;
+      telephone ??= texte(c?.telephone);
+      email ??= texte(c?.email);
     } catch {
-      telephone = null;
+      // Page illisible : seules les coordonnées saisies dans les réglages sont montrées.
     }
   }
-  return { nom: lu.get('conseiller_nom') || null, telephone, email: lu.get('conseiller_email') || null };
+  return { nom: lu.get('conseiller_nom') || null, telephone, email };
 }
 
 // ---------------------------------------------------------------- les chiffres
