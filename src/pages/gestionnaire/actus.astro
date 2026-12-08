@@ -119,7 +119,7 @@ const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
 
   {cleAbsente && (
     <p class="info alerte" role="alert">
-      La clé d’API des cours n’est pas configurée (COURS_API_KEY) : aucun cours n’est récupéré. Les dernières valeurs connues s’affichent, avec leur date.
+      Les cours ne sont pas configurés : aucun cours n’est récupéré. Les dernières valeurs connues s’affichent, avec leur date.
     </p>
   )}
   {incidents.length > 0 && (
@@ -247,6 +247,7 @@ const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
       </ul>
     )}
     {date !== aujourdhui && <p class="aide"><a href="/gestionnaire/actus">Fiche du jour</a></p>}
+    <p class="aide"><a href="/gestionnaire/export/actus" download>Exporter les fiches dans un tableur</a></p>
   </section>
 </Gestion>
 

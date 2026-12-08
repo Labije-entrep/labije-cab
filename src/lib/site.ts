@@ -310,8 +310,8 @@ export type Rang =
 export function aplatir(m: Modele, titre: string | null, c: Contenu): Rang[] {
   const rangs: Rang[] = [
     { entete: 'Référencement' },
-    { nom: 'meta_titre', libelle: 'Titre de la page (balise title)', long: false, valeur: titre ?? '' },
-    { nom: 'meta_description', libelle: 'Description (balise meta)', long: true, valeur: chaine(c.description) },
+    { nom: 'meta_titre', libelle: 'Titre dans Google', long: false, valeur: titre ?? '' },
+    { nom: 'meta_description', libelle: 'Description dans Google', long: true, valeur: chaine(c.description) },
   ];
   for (const b of m.blocs) {
     if (b.type === 'champ') {

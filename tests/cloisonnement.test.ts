@@ -295,7 +295,7 @@ test('sous-ressources étrangères glissées dans une fiche viewer du bon cabine
     }
     // Un portefeuille d'un autre cabinet visé par le champ « pf » : inconnu pour ce viewer.
     const pf = await envoyer(env, { url: route, hote: cab[x].hote, cookie: c, formulaire: { action: 'enveloppes', pf: d.portefeuille, n: '0' } });
-    assert.equal((dernier.rendu?.erreurs as Record<string, string>)?.general, 'Portefeuille inconnu pour ce viewer.', `${x} → ${y} : pf étranger`);
+    assert.equal((dernier.rendu?.erreurs as Record<string, string>)?.general, 'Portefeuille inconnu pour ce client.', `${x} → ${y} : pf étranger`);
     assert.equal(pf.statut, 200);
   }
   assert.equal(empreinte(db), avant);

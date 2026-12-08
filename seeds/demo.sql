@@ -77,6 +77,13 @@ INSERT INTO liste_valeur (tenant_id, liste, cle, libelle, ordre, actif) VALUES
   ('tnt_demo', 'categorie_doc', 'modeles', 'Modèles et contrats', 2, 1),
   ('tnt_demo', 'categorie_doc', 'juridique', 'Juridique', 3, 1),
   ('tnt_demo', 'categorie_doc', 'fiscal', 'Fiscal', 4, 1),
+  ('tnt_demo', 'metier', 'chef_entreprise', 'Chef d’entreprise', 20, 1),
+  ('tnt_demo', 'metier', 'profession_liberale', 'Profession libérale', 21, 1),
+  ('tnt_demo', 'metier', 'medecin', 'Médecin', 22, 1),
+  ('tnt_demo', 'metier', 'cadre_dirigeant', 'Cadre dirigeant', 23, 1),
+  ('tnt_demo', 'metier', 'retraite', 'Retraité', 24, 1),
+  ('tnt_demo', 'categorie_doc', 'rapport', 'Rapport', 6, 1),
+  ('tnt_demo', 'categorie_doc', 'contractuel', 'Contrat', 7, 1),
   ('tnt_demo', 'categorie_doc', 'autre', 'Autre', 5, 1),
   ('tnt_demo', 'type_portefeuille', 'personne', 'Personne physique', 1, 1),
   ('tnt_demo', 'type_portefeuille', 'holding', 'Holding', 2, 1),
@@ -303,6 +310,13 @@ INSERT INTO liste_valeur (tenant_id, liste, cle, libelle, ordre, actif) VALUES
   ('tnt_autre', 'categorie_doc', 'modeles', 'Modèles et contrats', 2, 1),
   ('tnt_autre', 'categorie_doc', 'juridique', 'Juridique', 3, 1),
   ('tnt_autre', 'categorie_doc', 'fiscal', 'Fiscal', 4, 1),
+  ('tnt_autre', 'metier', 'chef_entreprise', 'Chef d’entreprise', 20, 1),
+  ('tnt_autre', 'metier', 'profession_liberale', 'Profession libérale', 21, 1),
+  ('tnt_autre', 'metier', 'medecin', 'Médecin', 22, 1),
+  ('tnt_autre', 'metier', 'cadre_dirigeant', 'Cadre dirigeant', 23, 1),
+  ('tnt_autre', 'metier', 'retraite', 'Retraité', 24, 1),
+  ('tnt_autre', 'categorie_doc', 'rapport', 'Rapport', 6, 1),
+  ('tnt_autre', 'categorie_doc', 'contractuel', 'Contrat', 7, 1),
   ('tnt_autre', 'categorie_doc', 'autre', 'Autre', 5, 1);
 
 UPDATE liste_valeur SET terminal = 1
@@ -325,8 +339,7 @@ INSERT INTO sujet (id, tenant_id, contact_id, texte, statut, echeance, cree_le) 
 INSERT INTO echange (id, tenant_id, contact_id, date, type, note, cree_le) VALUES
   ('ec_autre', 'tnt_autre', 'ct_autre', '2026-11-05', 'rdv', 'Premier rendez-vous au cabinet.', '2026-11-05T09:30:00Z');
 
--- Un rapport de plus pour le second cabinet, rangé dans une catégorie qui existe dans sa liste (le premier, `doc_autre`, porte la catégorie
--- historique « rapport »). Comme toutes les lignes de ce jeu, il ne pointe vers aucun fichier réel : le téléchargement ne sert pas ici.
+-- Un rapport de plus pour le second cabinet, dans une autre catégorie que le premier (`doc_autre`). Comme toutes les lignes de ce jeu, il ne pointe vers aucun fichier réel : le téléchargement ne sert pas ici.
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
   ('doc_autre_2', 'usr_autre_viewer', 'Lettre de mission Delmas', 'reglementaire', '2026-11-02', 'fabre/lettre-de-mission.pdf', '2026-11-02T08:30:00Z');
 

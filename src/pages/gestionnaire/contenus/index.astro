@@ -11,18 +11,20 @@ const lignes = await Promise.all(
   MODELES.map(async (m) => ({ m, page: await pageContenu(DB, tenant.id, m.cle) })),
 );
 ---
-<Gestion titre="Contenus">
-  <span class="etiquette">Site public</span>
-  <h1>Contenus</h1>
+<Gestion titre="Mon site">
+  <h1>Mon site</h1>
+  <nav class="onglets" aria-label="Mon site">
+    <a href="/gestionnaire/contenus" aria-current="page">Pages</a>
+    <a href="/gestionnaire/notes">Notes de marché</a>
+  </nav>
   <div class="defile">
     <table class="table">
       <thead>
-        <tr><th>Clé</th><th>Page</th><th>État</th><th>Dernière mise à jour</th><th></th></tr>
+        <tr><th>Page</th><th>État</th><th>Dernière mise à jour</th><th></th></tr>
       </thead>
       <tbody>
         {lignes.map(({ m, page }) => (
           <tr>
-            <td>{m.cle}</td>
             <td>{m.libelle}</td>
             <td class={page ? undefined : 'perime'}>{page ? 'Renseignée' : 'Vide'}</td>
             <td>{page ? dateCourte(page.maj_le) : '—'}</td>

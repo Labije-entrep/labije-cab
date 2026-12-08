@@ -23,24 +23,24 @@ export interface InfoListe {
   terminable: boolean;
 }
 
-const SANS_TERMINAL = 'Le drapeau « terminal » ne sert pas sur cette liste.';
+const SANS_TERMINAL = '';
 
 export const LISTES: InfoListe[] = [
   {
-    id: 'statut_sujet', titre: 'Statuts des sujets', sert: 'Colonnes du kanban, statut d’un sujet sur la fiche, indicateurs du suivi.', terminable: true,
-    terminal: 'Terminal : le sujet qui porte ce statut est clos, c’est-à-dire qu’il n’est plus compté parmi les sujets ouverts et qu’il date sa clôture.',
+    id: 'statut_sujet', titre: 'Statuts des tâches', sert: 'Colonnes du kanban, statut d’une tâche sur la fiche, indicateurs du suivi.', terminable: true,
+    terminal: '« Clôt » : une tâche qui porte ce statut est terminée. Elle n’est plus comptée parmi les tâches ouvertes et garde sa date de clôture.',
   },
   {
     id: 'etape', titre: 'Étapes de prospection', sert: 'Colonnes du parcours, étape d’un prospect sur la fiche.', terminable: true,
-    terminal: 'Terminal : l’étape est une sortie du parcours, elle passe en dernier, en retrait, et un prospect qui s’y trouve n’avance plus.',
+    terminal: '« Sortie » : l’étape quitte le parcours (un abandon). Elle passe en dernier, en retrait, et un prospect qui s’y trouve n’avance plus.',
   },
   { id: 'type_contact', titre: 'Types de contact', sert: 'Types d’un contact (client, prospect, prescripteur…), pastilles de la liste du suivi, parcours.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'metier', titre: 'Métiers', sert: 'Métier d’un contact.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'type_echange', titre: 'Types d’échange', sert: 'Type d’un échange journalisé (rendez-vous, appel, e-mail…).', terminable: false, terminal: SANS_TERMINAL },
-  { id: 'categorie_doc', titre: 'Catégories de document', sert: 'Rapports des viewers et bibliothèque interne.', terminable: false, terminal: SANS_TERMINAL },
+  { id: 'categorie_doc', titre: 'Catégories de document', sert: 'Rapports des clients et bibliothèque interne.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'classe_actif', titre: 'Classes d’actifs', sert: 'Lignes des enveloppes, allocation cible, répartition de l’espace client.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'statut_mouvement', titre: 'Statuts de mouvement', sert: 'Mouvements affichés dans l’espace client.', terminable: false, terminal: SANS_TERMINAL },
-  { id: 'type_portefeuille', titre: 'Types de portefeuille', sert: 'Personne, holding, SCI… : le type d’un portefeuille de viewer.', terminable: false, terminal: SANS_TERMINAL },
+  { id: 'type_portefeuille', titre: 'Types de portefeuille', sert: 'Personne, holding, SCI… : le type d’un portefeuille de client.', terminable: false, terminal: SANS_TERMINAL },
 ];
 
 export const listeConnue = (v: string): InfoListe | undefined => LISTES.find((l) => l.id === v);
@@ -142,7 +142,7 @@ export async function enregistrerListe(db: Base, tenantId: string, liste: Liste,
     }
     const marqueur = texte(f.get(`l${i}_marqueur`), 30);
     if (marqueur !== '' && !defs.some((d) => d.id === marqueur)) {
-      e[`l${i}`] = 'Marqueur inconnu pour cette liste.';
+      e[`l${i}`] = 'Rôle inconnu pour cette liste.';
       continue;
     }
     maj.push({
@@ -158,7 +158,7 @@ export async function enregistrerListe(db: Base, tenantId: string, liste: Liste,
   // Un marqueur « unique » ne se pose que sur une valeur.
   for (const d of defs.filter((x) => x.unique)) {
     const porteurs = maj.filter((m) => m.marqueur === d.id);
-    if (porteurs.length > 1) e.general = `Le marqueur « ${d.libelle} » ne peut être posé que sur une seule valeur.`;
+    if (porteurs.length > 1) e.general = `Le rôle « ${d.libelle} » ne peut être donné qu’à une seule valeur.`;
   }
   if (Object.keys(e).length) return e;
 

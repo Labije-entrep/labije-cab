@@ -12,7 +12,8 @@ import { appartient, type Ressource } from './cloisonnement';
 import { estFutur } from './dates';
 import type { Base, Tenant, Utilisateur } from './db';
 import type { Liste } from './listes-defaut';
-import { refusValeur, terminauxDe } from './listes';
+import { clesMarqueesDe, refusValeur, terminauxDe, valeursDe } from './listes';
+import { MARQUEUR } from './marqueurs';
 import { envDe } from './mail';
 import { incrementerVersion } from './version';
 
@@ -106,11 +107,13 @@ const CONTACT: Champ[] = [
   { col: 'apporteur_id', genre: 'contact' },
   d('relance'), dp('dernier_echange'), { col: 'type_echange', genre: 'liste', liste: 'type_echange' },
   { col: 'avoirs_cents', genre: 'entier' }, dp('avoirs_le'),
-  t('notes', 5000), t('logo_cle', 200),
+  t('notes', 5000), t('origine', 100), t('logo_cle', 200),
   { col: 'archive', genre: 'bool' },
 ];
 const SUJET: Champ[] = [
-  { col: 'contact_id', genre: 'contact', requis: true, creation: true },
+  // Une tâche peut n'être liée à aucun contact (page « Aujourd'hui »).
+  { col: 'contact_id', genre: 'contact', creation: true },
+  { col: 'responsable_id', genre: 'membre' },
   t('texte', 2000, true),
   { col: 'statut', genre: 'liste', liste: 'statut_sujet', requis: true },
   d('echeance'), t('origine', 200), d('fait_le'),
@@ -279,6 +282,17 @@ export async function creer(ctx: APIContext, entite: Entite): Promise<Response> 
       vals.push(await valider(c, corps[c.col], a, id));
     }
     const types = entite.table === 'contact' ? await lireTypes(a, corps) : undefined;
+    // Un nouveau prospect reçoit d'office la première étape du parcours.
+    if (entite.table === 'contact' && !cols.includes('etape') && types?.length) {
+      const parcours = await clesMarqueesDe(a.db, a.tenant.id, 'type_contact', MARQUEUR.PARCOURS);
+      const premiere = types.some((x) => parcours.includes(x))
+        ? (await valeursDe(a.db, a.tenant.id, 'etape'))[0]
+        : undefined;
+      if (premiere) {
+        cols.push('etape');
+        vals.push(premiere.cle);
+      }
+    }
     const maintenantIso = maintenant();
     const colsFixes = ['id', 'tenant_id', 'cree_le', ...(entite.majLe ? ['maj_le'] : [])];
     const valsFixes = [id, a.tenant.id, maintenantIso, ...(entite.majLe ? [maintenantIso] : [])];

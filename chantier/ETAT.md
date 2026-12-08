@@ -412,3 +412,14 @@ des blocs `:root[data-cabinet-theme]`.
 - Le client final ne choisit plus son thème (annule la décision du 21/11) : formulaire et route retirés, `utilisateur.theme` n'est plus lu.
 - Nom et logo du cabinet sur l'espace client, la connexion (avec retour au site) et l'espace gestionnaire ; courriels au client signés du cabinet (`src/lib/courriels.ts`). Le pied « Labije Cab » reste (pas de marque blanche).
 - Libellés en minuscules et plus grands ; lien « Aller au contenu » ; icône d'onglet et aperçu de partage ; marges et débordements corrigés à 375 px.
+
+## Recette gérant, lot 3 : journée de travail et contacts (08/12/2026)
+
+- Accueil « Aujourd’hui » : tâches et relances en retard, du jour, de la semaine ; ajout en une ligne (contact facultatif, responsable visible) ; « À surveiller » (`aSurveiller`, `src/lib/journee.ts`, où s'ajouteront les échéances par client) ; encours clients et potentiel prospects séparés ; petit encart de cours.
+- Menu à cinq entrées : Aujourd’hui, Prospects, Clients, Mon site, Réglages. Actus et Bibliothèque se rejoignent depuis l’accueil.
+- Une personne = une fiche : un client créé a sa fiche de relation, les clients existants sont rattrapés (migration `0022`, qui rend aussi `sujet.contact_id` facultatif et ajoute `sujet.responsable_id`, `contact.origine`) ; onglets Relation / Patrimoine.
+- Prospects : trois indicateurs (les autres repliés), prochaine tâche nommée, colonnes qui passent à la ligne, formulaire complété (étape, origine, note), fiche ouverte après création ; première étape donnée d’office à un nouveau prospect.
+- Vocabulaire métier (client, tâche, rôle, « Titre dans Google »…) ; exports du suivi en euros et dates françaises, dans Réglages > Exports. L’export complet du cabinet garde son format brut.
+
+- **Vérifié** : `npm test` (305), `npm run check` (0 erreur), `npm run build`, migration `0022` sur une base locale déjà remplie, écrans à 1440 et 375 px. **Non vérifié** : envoi réel d’e-mail, rôles `collaborateur` et `lecture` à l’écran, ouverture des exports dans un tableur.
+- **Poids** : `dist/_worker.js` ≈ 1896 Ko (`du -sk`).

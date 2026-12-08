@@ -44,27 +44,27 @@ const actionPromotion = `/gestionnaire/passerelle/promotion/${encodeURIComponent
 const sansPoints = (bp: number): string => (bp / 100).toLocaleString('fr-FR');
 // Messages de retour : textes fixes choisis par code (rien de ce qui est dans l'adresse n'est affiché).
 const MESSAGES: Record<string, [string, boolean]> = {
-  promu: ['Contact promu : le viewer, sa fiche et son portefeuille « Patrimoine » sont créés, et le lien de première connexion est envoyé.', false],
+  promu: ['Espace client créé, avec un premier portefeuille « Patrimoine ». Le lien de première connexion est envoyé.', false],
   promu_sans_invitation: ['Espace client créé, sans envoyer d’invitation. Envoyez-la quand vous voulez depuis la fiche du client.', false],
-  promu_sans_envoi: ['Contact promu : le viewer, sa fiche et son portefeuille « Patrimoine » sont créés et rattachés, mais le lien de première connexion n’a pas pu être envoyé. La personne peut demander un lien depuis la page de connexion ; le journal du serveur donne la cause.', true],
-  email_absent: ['Ce contact n’a pas d’adresse e-mail, et le lien de première connexion part par e-mail : il ne peut pas être promu. Renseignez l’adresse dans la fiche, puis recommencez.', true],
+  promu_sans_envoi: ['Espace client créé, mais le lien de première connexion n’a pas pu être envoyé. La personne peut demander un lien depuis la page de connexion.', true],
+  email_absent: ['Ce contact n’a pas d’adresse e-mail, et le lien de première connexion part par e-mail : son espace client ne peut pas être créé. Renseignez l’adresse dans la fiche, puis recommencez.', true],
   email_invalide: ['L’adresse e-mail de ce contact n’est pas valable : corrigez-la dans la fiche, puis recommencez.', true],
-  type_absent: ['Aucun type de portefeuille n’est marqué « Type par défaut » : le portefeuille de départ n’aurait pas de type, rien n’a été créé. Posez le marqueur dans Réglages, Listes.', true],
-  email_pris: ['Cette adresse e-mail est déjà celle d’un compte : ce contact ne peut pas être promu avec elle.', true],
-  deja: ['Ce contact est déjà rattaché à un viewer.', false],
-  sans_viewer: ['Ce contact n’est rattaché à aucun viewer : il n’y a ni écart ni arrêté à signaler.', true],
-  sujet_cree: ['Sujet créé sur ce contact : il est dans la liste des sujets, à son premier statut.', false],
-  sujet_existant: ['Un sujet non clos existe déjà pour cela : le voici, aucun doublon n’a été créé.', false],
-  ecart_sous_seuil: ['Cet écart ne dépasse plus le seuil : aucun sujet n’a été créé.', true],
-  arrete_a_jour: ['Cet arrêté n’est plus périmé : aucun sujet n’a été créé.', true],
-  statut_absent: ['Le cabinet n’a aucun statut de sujet qui ne soit pas terminal : le sujet n’a pas été créé.', true],
+  type_absent: ['Aucun type de portefeuille n’est marqué « Type par défaut » : le portefeuille de départ n’aurait pas de type, rien n’a été créé. Choisissez-le dans Réglages, Listes, Types de portefeuille.', true],
+  email_pris: ['Cette adresse e-mail est déjà celle d’un compte : son espace client ne peut pas être créé avec elle.', true],
+  deja: ['Cette personne a déjà un espace client.', false],
+  sans_viewer: ['Cette personne n’a pas d’espace client : il n’y a ni écart ni arrêté à signaler.', true],
+  sujet_cree: ['Tâche créée pour cette personne.', false],
+  sujet_existant: ['Une tâche en cours existe déjà pour cela : la voici, aucun doublon n’a été créé.', false],
+  ecart_sous_seuil: ['Cet écart ne dépasse plus le seuil : aucune tâche n’a été créée.', true],
+  arrete_a_jour: ['Cet arrêté n’est plus périmé : aucune tâche n’a été créée.', true],
+  statut_absent: ['Aucun statut de tâche « à faire » n’existe (Réglages, Listes) : la tâche n’a pas été créée.', true],
   logo_ok: ['Logo enregistré.', false],
   logo_retire: ['Logo retiré.', false],
   logo_absent: ['Aucun fichier reçu.', true],
   logo_vide: ['Le fichier est vide.', true],
   logo_trop_gros: ['Le logo dépasse 512 Ko.', true],
   logo_type_refuse: ['Le contenu du fichier n’est pas une image PNG, JPEG ou WebP, quelle que soit son extension.', true],
-  demande_inconnue: ['Demande inconnue : aucun sujet n’a été créé.', true],
+  demande_inconnue: ['Demande inconnue : aucune tâche n’a été créée.', true],
 };
 const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
 ---
@@ -79,32 +79,23 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
     <div id="fiche-alertes" class="fiche-alertes" aria-live="polite"></div>
     {retour && <p class={retour[1] ? 'info alerte' : 'info'} role={retour[1] ? 'alert' : 'status'}>{retour[0]}</p>}
 
-    <div class="fiche-fichiers">
-      {contact.logo_cle && <img src={`/fichiers/contact/${encodeURIComponent(contact.id)}`} alt={`Logo de ${contact.nom}`} height="48" />}
-      <form method="post" action={`/gestionnaire/fichiers/logo-contact/${encodeURIComponent(contact.id)}`} enctype="multipart/form-data">
-        <label class="etiquette" for="logo-contact">Logo (PNG, JPEG ou WebP, 512 Ko)</label>
-        <input id="logo-contact" name="fichier" type="file" accept="image/png,image/jpeg,image/webp" required />
-        <button class="btn" type="submit">Enregistrer le logo</button>
-      </form>
-      {contact.logo_cle && (
-        <form method="post" action={`/gestionnaire/fichiers/logo-contact/${encodeURIComponent(contact.id)}`} enctype="multipart/form-data">
-          <input type="hidden" name="action" value="retirer" />
-          <button class="btn" type="submit" data-confirmer="Retirer le logo de ce contact ?">Retirer le logo</button>
-        </form>
-      )}
-      <a class="btn" href={`/gestionnaire/export/contact/${encodeURIComponent(contact.id)}`} download>Exporter ce contact (accès RGPD)</a>
-    </div>
+    {portail && (
+      <nav class="onglets" aria-label="Cette personne">
+        <a href={`/gestionnaire/suivi/${encodeURIComponent(contact.id)}`} aria-current="page">Relation</a>
+        <a href={`/gestionnaire/viewers/${encodeURIComponent(portail.viewer.id)}`}>Patrimoine</a>
+      </nav>
+    )}
 
     <div class="fiche-cadre">
       <div class="fiche-principal" id="fiche-corps">
         <noscript><p class="info alerte">La fiche demande JavaScript.</p></noscript>
       </div>
 
-      <aside class="fiche-aside" aria-label="Portail">
+      <aside class="fiche-aside" aria-label="Espace client">
         {portail ? (
           <div class="portail-carte">
-            <p class="etiquette portail-etiquette">Portail</p>
-            <p class="portail-viewer">Viewer rattaché : <span>{portail.viewer.nom}</span></p>
+            <p class="etiquette portail-etiquette">Client</p>
+            <p class="portail-viewer">Espace client de <span>{portail.viewer.nom}</span></p>
 
             <p class="etiquette">Total</p>
             <p class="portail-total">{euros(portail.totalCents)}</p>
@@ -173,19 +164,19 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
                     <input type="hidden" name="type" value="ecart" />
                     <input type="hidden" name="cle" value={e.classe} />
                     {ecartsOuverts.has(e.classe) ? (
-                      <span title="Sujet déjà existant, non clos">
-                        <button type="submit" class="btn-plein portail-action" disabled aria-disabled="true" aria-describedby={`ecart-ouvert-${e.classe}`} title="Sujet déjà existant, non clos" data-ecart-grise>Créer un sujet depuis l’écart{ecarts.length > 1 ? ` · ${e.libelle}` : ''}</button>
-                        <span class="portail-sous portail-aide" id={`ecart-ouvert-${e.classe}`}>Sujet déjà existant, non clos.</span>
+                      <span title="Une tâche existe déjà pour cet écart">
+                        <button type="submit" class="btn-plein portail-action" disabled aria-disabled="true" aria-describedby={`ecart-ouvert-${e.classe}`} title="Une tâche existe déjà pour cet écart" data-ecart-grise>Créer une tâche depuis l’écart{ecarts.length > 1 ? ` · ${e.libelle}` : ''}</button>
+                        <span class="portail-sous portail-aide" id={`ecart-ouvert-${e.classe}`}>Une tâche existe déjà pour cet écart.</span>
                       </span>
                     ) : (
-                      <button type="submit" class="btn-plein portail-action">Créer un sujet depuis l’écart{ecarts.length > 1 ? ` · ${e.libelle}` : ''}</button>
+                      <button type="submit" class="btn-plein portail-action">Créer une tâche depuis l’écart{ecarts.length > 1 ? ` · ${e.libelle}` : ''}</button>
                     )}
                   </form>
                 ))}
-                <p class="portail-sous portail-aide">Crée un sujet sur ce contact, avec la classe, le réel et la cible. Tant qu’un sujet d’écart n’est pas clos pour cette classe, le bouton est grisé ; il redevient actif quand ce sujet est clos.</p>
+                <p class="portail-sous portail-aide">La tâche reprend la classe d’actifs, le réel et la cible.</p>
               </>
             ) : (
-              <p class="portail-sous portail-aide">Aucun écart au-delà du seuil de {sansPoints(portail.seuilEcartBp)} points : rien à transformer en sujet.</p>
+              <p class="portail-sous portail-aide">Aucun écart au-delà du seuil de {sansPoints(portail.seuilEcartBp)} points : rien à traiter.</p>
             )}
 
             {perimes.length > 0 && (
@@ -196,7 +187,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
                     <input type="hidden" name="type" value="arrete" />
                     <input type="hidden" name="cle" value={b.id} />
                     <p class="portail-sous portail-aide">{plusieurs ? `${b.libelle} : ` : ''}dernier arrêté le {dateLongue(b.arrete)}, au-delà de {portail.seuilArreteJours} jours.</p>
-                    <button type="submit" class="btn portail-action">Créer un sujet depuis l’arrêté périmé</button>
+                    <button type="submit" class="btn portail-action">Créer une tâche pour actualiser</button>
                   </form>
                 ))}
               </>
@@ -208,20 +199,39 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
           </div>
         ) : (
           <div class="portail-vide">
-            <p class="etiquette">Non rattaché</p>
+            <p class="etiquette">Pas encore client</p>
             <p>Cette personne n’a pas encore d’espace client. Le créer reprend les informations de sa fiche ; son patrimoine sera ensuite calculé à partir de ses arrêtés.</p>
             {estGestionnaire ? (
               <form method="post" action={actionPromotion} data-confirmer={`Créer l’espace client de ${[contact.prenom, contact.nom].filter(Boolean).join(' ')} ? Si la case est cochée, un e-mail part aussitôt.`}>
                 <label class="portail-aide"><input type="checkbox" name="envoyer" value="1" checked /> Envoyer l’invitation maintenant{contact.email ? ` à ${contact.email}` : ' (adresse e-mail requise)'}</label>
-                <button type="submit" class="btn portail-action">Créer l’espace client</button>
+                <button type="submit" class="btn portail-action">Créer l’espace client de cette personne</button>
               </form>
             ) : (
-              <p>La promotion crée un accès client : elle est réservée aux rôles qui écrivent (associé, collaborateur).</p>
+              <p>La création d’un espace client est réservée à l’associé et aux collaborateurs.</p>
             )}
           </div>
         )}
       </aside>
     </div>
+
+    <details class="fiche-divers" open={(Astro.url.searchParams.get('pm') ?? '').startsWith('logo_')}>
+      <summary>Logo et export des données (accès RGPD)</summary>
+      <div class="fiche-fichiers">
+        {contact.logo_cle && <img src={`/fichiers/contact/${encodeURIComponent(contact.id)}`} alt={`Logo de ${contact.nom}`} height="48" />}
+        <form method="post" action={`/gestionnaire/fichiers/logo-contact/${encodeURIComponent(contact.id)}`} enctype="multipart/form-data">
+          <label class="etiquette" for="logo-contact">Logo (PNG, JPEG ou WebP, 512 Ko)</label>
+          <input id="logo-contact" name="fichier" type="file" accept="image/png,image/jpeg,image/webp" required />
+          <button class="btn" type="submit">Enregistrer le logo</button>
+        </form>
+        {contact.logo_cle && (
+          <form method="post" action={`/gestionnaire/fichiers/logo-contact/${encodeURIComponent(contact.id)}`} enctype="multipart/form-data">
+            <input type="hidden" name="action" value="retirer" />
+            <button class="btn" type="submit" data-confirmer="Retirer le logo de ce contact ?">Retirer le logo</button>
+          </form>
+        )}
+        <a class="btn" href={`/gestionnaire/export/contact/${encodeURIComponent(contact.id)}`} download>Exporter ce contact (accès RGPD)</a>
+      </div>
+    </details>
   </div>
   <script>
     import '../../../scripts/fiche';
@@ -229,6 +239,12 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
 </Gestion>
 
 <style is:global>
+  .fiche-divers { margin-top: var(--espace-xl); font-size: 0.875rem; color: var(--texte-2); }
+  .fiche-divers summary { cursor: pointer; }
+  .fiche-gestes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: var(--espace-m); }
+  .fiche-notes { padding: var(--espace-s) 0; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); font-size: 0.875rem; }
+  .fiche-notes .fiche-champ { white-space: pre-wrap; overflow-wrap: anywhere; display: block; width: 100%; }
+  .fiche-sous.retard { color: var(--alerte); }
   .fiche-fichiers { display: flex; align-items: center; gap: var(--espace); flex-wrap: wrap; margin: var(--espace) 0; }
   .fiche-fichiers form { display: flex; align-items: center; gap: var(--espace-xs); flex-wrap: wrap; }
   .fiche-fichiers img { max-width: 12rem; object-fit: contain; }
@@ -254,10 +270,8 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
   .fiche-types { display: flex; flex-wrap: wrap; gap: var(--espace-xs); }
   .fiche-type { font-family: var(--mono); font-size: 0.8125rem; letter-spacing: 0.01em; color: var(--texte-2); background: transparent; border: 1px solid var(--filet); padding: 0.375rem 0.625rem; cursor: pointer; }
   .fiche-type[aria-pressed='true'] { color: var(--accent-clair); border-color: var(--accent); }
-  .fiche-bandeau { display: flex; flex-wrap: wrap; margin-top: var(--espace-l); padding: 1.125rem 0; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); }
-  .fiche-cellule { flex: 1 1 10rem; min-width: 0; padding: 0 1.75rem; border-left: 1px solid var(--filet); }
-  .fiche-cellule:first-child { padding-left: 0; border-left: 0; }
-  .fiche-cellule:last-child { padding-right: 0; }
+  .fiche-bandeau { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--espace-m) var(--espace); margin-top: var(--espace-l); padding: 1.125rem 0; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); }
+  .fiche-cellule { min-width: 0; overflow-wrap: anywhere; }
   .fiche-cellule .etiquette { margin-bottom: 0.4375rem; font-family: var(--mono); font-size: 0.8125rem; }
   .fiche-valeur { margin: 0; font-size: 0.875rem; }
   .fiche-avatar { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--filet); color: var(--texte); font-size: 0.8125rem; font-weight: 400; margin-right: 0.4375rem; vertical-align: middle; }
@@ -345,7 +359,8 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
   .portail-vide .etiquette { margin-bottom: 0.75rem; }
 
   @media (max-width: 48rem) {
-    .fiche-cellule { padding: 0.5rem 0; border-left: 0; }
+    .fiche-gestes > * { flex: 1 1 8rem; }
+    .fiche-bandeau { grid-template-columns: 1fr 1fr; }
     .fiche-echange { flex-direction: column; gap: 0.25rem; }
   }
 </style>

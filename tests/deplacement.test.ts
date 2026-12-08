@@ -158,7 +158,7 @@ const carte = (page: Page, id: string): Element => {
   assert.ok(c, `carte ${id}`);
   return c;
 };
-const ouverts = (page: Page): number => Number(/(\d+) Sujets ouverts/.exec(texte(page.corps.querySelector('.suivi-kpis')!))?.[1]);
+const ouverts = (page: Page): number => Number(/(\d+) Tâches ouvertes/.exec(texte(page.corps.querySelector('.suivi-kpis')!))?.[1]);
 /** Laisse la file d'écritures (asynchrone) aboutir : on attend l'état de la base, jamais un nombre de tours. */
 async function jusqua(condition: () => boolean, quoi: string): Promise<void> {
   const debut = Date.now();

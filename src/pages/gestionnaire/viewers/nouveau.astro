@@ -12,27 +12,31 @@ if (c instanceof Response) return c;
 
 let erreurs: Erreurs = {};
 let nom = '';
+let prenom = '';
 let email = '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   nom = String(f.get('nom') ?? '');
+  prenom = String(f.get('prenom') ?? '');
   email = String(f.get('email') ?? '');
   const acteur = { id: c.utilisateur.id, role: c.utilisateur.role };
   const r = await creerViewer(c.db, c.tenant.id, f, acteur);
   if ('erreurs' in r) erreurs = r.erreurs;
   else {
     const jeton = await demanderLien(c.db, c.tenant.id, r.email);
-    const envoye = jeton ? await envoyerLien(Astro.locals, r.email, nom.trim(), lienConnexion(c.tenant, Astro.url, jeton), c.tenant.id) : false;
+    const envoye = jeton ? await envoyerLien(Astro.locals, r.email, [prenom.trim(), nom.trim()].filter(Boolean).join(' '), lienConnexion(c.tenant, Astro.url, jeton), c.tenant.id) : false;
     // Le dossier passe de brouillon à publié quand le lien de première connexion est envoyé.
     if (envoye) await publierDossier(c.db, c.tenant.id, r.id, acteur);
     return Astro.redirect(`/gestionnaire/viewers/${encodeURIComponent(r.id)}?cree=1&envoye=${envoye ? 1 : 0}`, 303);
   }
 }
 ---
-<Gestion titre="Nouveau viewer">
-  <h1>Nouveau viewer</h1>
+<Gestion titre="Nouveau client">
+  <h1>Nouveau client</h1>
+  <p class="aide">Pour une personne déjà suivie comme prospect, utilisez plutôt « Créer l’espace client » sur sa fiche.</p>
   {erreurs.general && <p class="info alerte" role="alert">{erreurs.general} <a href="/gestionnaire/reglages?onglet=listes&liste=type_portefeuille">Ouvrir les listes</a></p>}
   <form method="post" style="max-width: 32rem">
+    <Champ nom="prenom" label="Prénom (facultatif)" valeur={prenom} />
     <Champ nom="nom" label="Nom" valeur={nom} erreur={erreurs.nom} requis />
     <Champ nom="email" label="Adresse e-mail" valeur={email} erreur={erreurs.email} type="email" requis />
     <p class="aide">La création envoie le lien de première connexion. Aucun mot de passe à définir.</p>

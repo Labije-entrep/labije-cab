@@ -61,7 +61,7 @@ const indice = (cle: string) => symboles.findIndex((s) => s.cle === cle);
   {avecDonnees.length === 0 && (
     <p class="info">
       {cleAbsente
-        ? 'Pas encore de données : la clé d’API des cours (COURS_API_KEY) n’est pas configurée, aucun cours n’a pu être récupéré.'
+        ? 'Pas encore de données : les cours ne sont pas configurés.'
         : 'Pas encore de données : les cours apparaîtront ici après le prochain passage de la récupération quotidienne.'}
     </p>
   )}

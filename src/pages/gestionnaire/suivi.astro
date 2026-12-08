@@ -7,18 +7,23 @@ import Gestion from '../../layouts/Gestion.astro';
 const { utilisateur, tenant } = Astro.locals;
 if (!utilisateur || !tenant) return Astro.redirect('/connexion');
 ---
-<Gestion titre="Suivi">
+<Gestion titre="Prospects">
   <div class="suivi" id="suivi">
     <div class="suivi-entete">
-      <h1>Suivi</h1>
+      <h1>Prospects et contacts</h1>
       <p id="suivi-etat" class="suivi-etat" role="status" aria-live="polite" data-etat="chargement">
         <span class="suivi-point" aria-hidden="true"></span><span data-texte>Chargement…</span>
       </p>
     </div>
     <div id="suivi-alertes" class="suivi-alertes" aria-live="polite"></div>
     <div id="suivi-corps">
-      <noscript><p class="info alerte">Le module de suivi demande JavaScript.</p></noscript>
+      <noscript><p class="info alerte">Cette page demande JavaScript.</p></noscript>
     </div>
+    <p class="suivi-exports">Exporter dans un tableur :
+      <a href="/gestionnaire/export/contacts" download>contacts</a> ·
+      <a href="/gestionnaire/export/sujets" download>tâches</a> ·
+      <a href="/gestionnaire/export/echanges" download>échanges</a>
+    </p>
   </div>
   <script>
     import '../../scripts/suivi';
@@ -39,6 +44,7 @@ if (!utilisateur || !tenant) return Astro.redirect('/connexion');
   /* Indicateurs */
   .suivi-kpis { display: flex; flex-wrap: wrap; gap: 0.625rem; margin: var(--espace-l) 0; padding: 0; list-style: none; }
   .suivi-kpis li { flex: 1 1 8.75rem; min-width: 0; display: flex; }
+  .suivi-kpis:not(.tout) li.secondaire { display: none; }
   .suivi-kpi { flex: 1; min-width: 0; text-align: left; font: inherit; color: inherit; background: transparent; border: 1px solid var(--filet); padding: 0.875rem 1rem; cursor: pointer; }
   .suivi-kpi:hover { background: var(--marine); }
   .suivi-kpi[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
@@ -68,7 +74,9 @@ if (!utilisateur || !tenant) return Astro.redirect('/connexion');
   .suivi-membres button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent-clair); }
   .suivi-avatar { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--texte-2); color: var(--sur-accent); font-family: var(--sans); font-size: 0.8125rem; font-weight: 400; flex: none; }
   .suivi-archives { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--texte-2); }
-  .suivi-nouveau { margin-left: auto; }
+  .suivi-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+  .suivi-plus { font: inherit; font-size: 0.8125rem; color: var(--accent-clair); background: none; border: 0; padding: 0.5rem 0; cursor: pointer; text-decoration: underline; }
+  .suivi-exports { margin-top: var(--espace-l); font-size: 0.8125rem; color: var(--texte-2); }
 
   /* Liste */
   .suivi-liste { margin-top: var(--espace-xs); }
@@ -95,8 +103,8 @@ if (!utilisateur || !tenant) return Astro.redirect('/connexion');
   .suivi-vide { padding: var(--espace-xl) 0; color: var(--texte-2); }
   .suivi-note { margin: var(--espace) 0 0; max-width: 47.5rem; font-size: 0.8125rem; line-height: 1.8; color: var(--texte-2); }
 
-  /* Kanban et parcours : une colonne par statut ou par étape, défilement horizontal si elles ne tiennent pas */
-  .suivi-colonnes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: var(--espace-m); align-items: start; margin-top: var(--espace); padding-bottom: var(--espace-s); overflow-x: auto; }
+  /* Kanban et parcours : une colonne par statut ou par étape ; elles passent à la ligne plutôt que de sortir de l'écran */
+  .suivi-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--espace-m); align-items: start; margin-top: var(--espace); padding-bottom: var(--espace-s); }
   .suivi-colonne { min-width: 0; border: 1px solid var(--filet); }
   .suivi-colonne > header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.625rem; padding: 0.875rem 1rem; border-bottom: 1px solid var(--filet); }
   .suivi-colonne > header h2 { margin: 0 auto 0 0; font-family: var(--mono); font-size: 0.8125rem; font-weight: 400; letter-spacing: 0.01em; color: var(--accent-clair); }
@@ -107,7 +115,7 @@ if (!utilisateur || !tenant) return Astro.redirect('/connexion');
   .suivi-colonne-pied { margin: 0; padding: 0.625rem 1rem; border-top: 1px solid var(--filet); font-family: var(--mono); font-size: 0.8125rem; letter-spacing: 0.01em; color: var(--texte-2); }
   .suivi-colonne.terminale .suivi-carte { opacity: 0.6; }
   .suivi-colonne.hors { border-style: dotted; }
-  .suivi-colonne.sortie { margin-inline-start: var(--espace); border-style: dashed; }
+  .suivi-colonne.sortie { border-style: dashed; }
   .suivi-colonne.sortie .suivi-carte { opacity: 0.75; }
   .suivi-cartes { margin: 0; padding: 0; list-style: none; }
   .suivi-carte { padding: 0.875rem 1rem; border-top: 1px solid var(--filet); }
@@ -146,8 +154,13 @@ if (!utilisateur || !tenant) return Astro.redirect('/connexion');
   .suivi-dialogue .actions .btn:last-child { margin-left: auto; }
   .suivi-dialogue .erreur:empty { display: none; }
 
+  /* Sur un téléphone, ce qu'on vient faire passe avant les compteurs. */
   @media (max-width: 48rem) {
-    .suivi-nouveau { margin-left: 0; }
-    .suivi-colonnes { grid-auto-columns: minmax(15rem, 85%); }
+    #suivi-corps { display: flex; flex-direction: column; }
+    #suivi-corps > .suivi-outils { order: -1; margin-top: var(--espace); }
+    #suivi-corps > * { min-width: 0; }
+    .suivi-actions { order: -1; flex-basis: 100%; margin-left: 0; }
+    .suivi-actions > * { flex: 1 1 8rem; text-align: center; }
+    .suivi-kpis { margin: var(--espace) 0; }
   }
 </style>

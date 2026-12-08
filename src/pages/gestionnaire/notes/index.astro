@@ -8,8 +8,11 @@ const { DB } = envDe(Astro.locals);
 const notes = await toutesLesNotes(DB, Astro.locals.tenant!.id);
 ---
 <Gestion titre="Notes de marché">
-  <span class="etiquette">Site public</span>
-  <h1>Notes de marché</h1>
+  <h1>Mon site</h1>
+  <nav class="onglets" aria-label="Mon site">
+    <a href="/gestionnaire/contenus">Pages</a>
+    <a href="/gestionnaire/notes" aria-current="page">Notes de marché</a>
+  </nav>
   <div class="actions"><a class="btn-plein" href="/gestionnaire/notes/nouveau">Nouvelle note</a></div>
   {notes.length === 0 ? <p class="aide">Aucune note pour le moment.</p> : (
     <div class="defile">

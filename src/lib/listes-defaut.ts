@@ -57,6 +57,11 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['mail', 'E-mail'],
   ],
   metier: [
+    ['chef_entreprise', 'Chef d’entreprise'],
+    ['profession_liberale', 'Profession libérale'],
+    ['medecin', 'Médecin'],
+    ['cadre_dirigeant', 'Cadre dirigeant'],
+    ['retraite', 'Retraité'],
     ['notaire', 'Notaire'],
     ['avocat', 'Avocat'],
     ['expert_comptable', 'Expert-comptable'],
@@ -68,6 +73,8 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['autre', 'Autre'],
   ],
   categorie_doc: [
+    ['rapport', 'Rapport'],
+    ['contractuel', 'Contrat'],
     ['reglementaire', 'Réglementaire'],
     ['modeles', 'Modèles et contrats'],
     ['juridique', 'Juridique'],

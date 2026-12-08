@@ -1,139 +1,171 @@
 ---
 export const prerender = false;
 import Gestion from '../../layouts/Gestion.astro';
-import { contexte, viewersResumes, dernierImport, seuilArrete } from '../../lib/gestion';
-import { seuilsDe } from '../../lib/suivi';
-import { euros, dateCourte } from '../../lib/format';
+import ElementJournee from '../../components/gestion/ElementJournee.astro';
+import { derniersCours, symbolesDe, variationSeule } from '../../lib/cours';
+import { aujourdhuiParis } from '../../lib/dates';
+import { dateCourte, dateLongue, euros } from '../../lib/format';
+import { contexte, viewersResumes } from '../../lib/gestion';
+import { aSurveiller, agir, journee, MESSAGES_JOURNEE, potentielProspects } from '../../lib/journee';
+import { valeursDe } from '../../lib/listes';
+import { CABINET_ECRIT, aLeRole } from '../../lib/roles';
 import { signeBp, teinte } from '../../lib/espace';
-import { urlLogoCabinet, MESSAGES_REFUS } from '../../lib/fichiers';
-import { EXPORT_COMPLET_CABINET, aLeRole } from '../../lib/roles';
 
 const c = contexte(Astro);
 if (c instanceof Response) return c;
+const { db, tenant } = c;
+// Les tâches, relances et échanges appartiennent au module de suivi.
+const pilotage = Astro.locals.modules?.pilotage !== false;
+const ecrit = aLeRole(c.utilisateur.role, CABINET_ECRIT);
+const jour = aujourdhuiParis();
 
-const viewers = await viewersResumes(c.db, c.tenant.id);
-const dernier = await dernierImport(c.db, c.tenant.id);
-const joursArrete = (await seuilsDe(c.db, c.tenant.id)).arrete; // réglage « arrêté périmé » du cabinet (45 jours par défaut)
-const seuil = seuilArrete(joursArrete);
-// Rappel calculé au chargement : viewers actifs dont l'arrêté dépasse le seuil. Ni tâche planifiée, ni e-mail.
-const enRetard = viewers.filter((v) => v.actif === 1 && (!v.arrete || v.arrete < seuil));
-const aDiverger = viewers.filter((v) => v.actif === 1 && v.divergence);
-const encours =viewers.reduce((s, v) => s + v.encours, 0);
-const actifs = viewers.filter((v) => v.actif === 1).length;
-const arretes = viewers.map((v) => v.arrete).filter((d): d is string => !!d).sort();
-const derniere = arretes.length ? arretes[arretes.length - 1] : null;
-const importe = Astro.url.searchParams.get('importe') === '1';
-const logo = await urlLogoCabinet(c.db, c.tenant.id);
-const retourLogo = Astro.url.searchParams.get('logo') ?? '';
-const MSG_LOGO: Record<string, string> = { ok: 'Logo du cabinet enregistré.', retire: 'Logo du cabinet retiré.', ...MESSAGES_REFUS };
+let erreur = '';
+let saisie: Record<string, string> = {};
+if (Astro.request.method === 'POST') {
+  if (!pilotage) return new Response('Introuvable.', { status: 404 });
+  const f = await Astro.request.formData();
+  const r = await agir(db, tenant.id, f, jour);
+  if ('ok' in r) return Astro.redirect(`/gestionnaire?ok=${r.ok}`, 303);
+  erreur = r.erreur;
+  saisie = Object.fromEntries([...f].filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+}
+
+const clients = await viewersResumes(db, tenant.id);
+const encours = clients.reduce((s, v) => s + v.encours, 0);
+const alertes = await aSurveiller(db, tenant.id, clients);
+const j = pilotage ? await journee(db, tenant.id, jour) : null;
+const potentiel = pilotage ? await potentielProspects(db, tenant.id) : null;
+const membres = pilotage
+  ? (await db.prepare('SELECT id, nom FROM membre WHERE tenant_id = ? AND actif = 1 ORDER BY nom').bind(tenant.id).all<{ id: string; nom: string }>()).results
+  : [];
+const contacts = pilotage
+  ? (await db.prepare("SELECT id, trim(nom || ' ' || COALESCE(prenom, '')) AS nom FROM contact WHERE tenant_id = ? AND archive = 0 ORDER BY nom, id").bind(tenant.id).all<{ id: string; nom: string }>()).results
+  : [];
+const typesEchange = pilotage ? await valeursDe(db, tenant.id, 'type_echange') : [];
+// L'encart des marchés ne lit que les valeurs déjà récupérées : aucune requête extérieure depuis cette page.
+const symboles = pilotage ? await symbolesDe(db, tenant.id) : [];
+const cours = pilotage ? await derniersCours(db, symboles, jour) : [];
+const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
+const message = MESSAGES_JOURNEE[Astro.url.searchParams.get('ok') ?? ''] ?? '';
+const blocs = j ? ([['En retard', j.retard, true], ['Aujourd’hui', j.aujourdhui, false], ['Cette semaine', j.semaine, false]] as const) : [];
 ---
-<Gestion titre="Tableau de bord">
-  <h1>Tableau de bord</h1>
-  {importe && <p class="info">Import enregistré.</p>}
-  {MSG_LOGO[retourLogo] && <p class={retourLogo in MESSAGES_REFUS ? 'info alerte' : 'info'} role="status">{MSG_LOGO[retourLogo]}</p>}
-  {enRetard.length > 0 && (
-    <div class="info alerte" role="status">
-      <strong>{enRetard.length} viewer{enRetard.length > 1 ? 's' : ''} à mettre à jour</strong> : arrêté de plus de {joursArrete} jours ou absent.
-      <ul>
-        {enRetard.map((v) => (
-          <li>
-            <a href={`/gestionnaire/viewers/${encodeURIComponent(v.id)}?onglet=arrete`}>{v.nom}</a>
-            {' '}— {v.arrete ? `arrêté au ${dateCourte(v.arrete)}` : 'aucun arrêté'}
-          </li>
-        ))}
-      </ul>
-    </div>
+<Gestion titre="Aujourd’hui">
+  <span class="etiquette">{dateLongue(jour)}</span>
+  <h1>Aujourd’hui</h1>
+  {message && <p class="info" role="status">{message}</p>}
+  {erreur && <p class="info alerte" role="alert">{erreur}</p>}
+
+  {j && ecrit && (
+    <section class="jour-saisie" aria-label="Noter">
+      <form method="post" class="jour-form" id="nouvelle-tache">
+        <input type="hidden" name="action" value="tache_ajouter" />
+        <input class="champ jour-large" name="texte" placeholder="Nouvelle tâche…" aria-label="Nouvelle tâche" value={saisie.action === 'tache_ajouter' ? saisie.texte : ''} required />
+        <input class="champ" type="date" name="echeance" aria-label="Pour le" value={saisie.echeance ?? jour} />
+        <select class="champ" name="contact_id" aria-label="Contact concerné (facultatif)">
+          <option value="">Sans contact</option>
+          {contacts.map((x) => <option value={x.id} selected={saisie.contact_id === x.id}>{x.nom}</option>)}
+        </select>
+        {membres.length > 1 && (
+          <select class="champ" name="responsable_id" aria-label="En charge">
+            <option value="">En charge : à définir</option>
+            {membres.map((m) => <option value={m.id}>{m.nom}</option>)}
+          </select>
+        )}
+        <button class="btn-plein" type="submit">Ajouter</button>
+      </form>
+      <details id="noter-echange" open={saisie.action === 'echange_noter' || Astro.url.searchParams.has('noter')}>
+        <summary>Noter un échange</summary>
+        <form method="post" class="jour-form">
+          <input type="hidden" name="action" value="echange_noter" />
+          <select class="champ" name="contact_id" aria-label="Contact" required>
+            <option value="">Avec qui ?</option>
+            {contacts.map((x) => <option value={x.id}>{x.nom}</option>)}
+          </select>
+          <select class="champ" name="type" aria-label="Type d’échange">
+            {typesEchange.map((t) => <option value={t.cle}>{t.libelle}</option>)}
+          </select>
+          <input class="champ" type="date" name="date" aria-label="Date" value={jour} max={jour} />
+          <textarea class="champ jour-large" name="note" aria-label="Ce qui s’est dit" placeholder="Ce qui s’est dit (communicable à la personne concernée)" maxlength="5000">{saisie.action === 'echange_noter' ? saisie.note : ''}</textarea>
+          <button class="btn" type="submit">Noter</button>
+        </form>
+      </details>
+    </section>
   )}
 
-  {aDiverger.length > 0 && (
-    <div class="info alerte" role="status">
-      <strong>{aDiverger.length} viewer{aDiverger.length > 1 ? 's' : ''} dont le dernier point d'historique diffère des enveloppes</strong> :
-      l'encours ci-dessous suit les enveloppes, pas le point.
-      <ul>
-        {aDiverger.map((v) => (
-          <li>
-            <a href={`/gestionnaire/viewers/${encodeURIComponent(v.id)}`}>{v.nom}</a>
-            {' '}— point au {dateCourte(v.divergence!.date)} : {euros(v.divergence!.pointCents)}, enveloppes : {euros(v.divergence!.enveloppesCents)}
-          </li>
-        ))}
-      </ul>
+  <div class="jour-cadre">
+    <div>
+      {blocs.map(([titre, liste, alerte]) => (
+        <section class="jour-bloc">
+          <h2 class={alerte && liste.length ? 'perime' : undefined}>{titre} <span class="jour-n">{liste.length}</span></h2>
+          {liste.length === 0
+            ? <p class="aide">Rien.</p>
+            : <ul class="jour-liste">{liste.map((x) => <ElementJournee element={x} membres={membres} ecrit={ecrit} />)}</ul>}
+        </section>
+      ))}
+      {j && ([['Sans date', j.sansDate], ['Plus tard', j.plusTard]] as const).map(([titre, liste]) => liste.length > 0 && (
+        <details class="jour-bloc">
+          <summary>{titre} ({liste.length})</summary>
+          <ul class="jour-liste">{liste.map((x) => <ElementJournee element={x} membres={membres} ecrit={ecrit} />)}</ul>
+        </details>
+      ))}
     </div>
-  )}
 
-  <div class="kpis">
-    <div class="kpi"><span class="etiquette">Encours suivis</span><span class="chiffre">{euros(encours)}</span></div>
-    <div class="kpi"><span class="etiquette">Viewers</span><span class="chiffre">{viewers.length}</span></div>
-    <div class="kpi"><span class="etiquette">Accès actifs</span><span class="chiffre">{actifs} / {viewers.length}</span></div>
-    <div class="kpi"><span class="etiquette">Dernière valorisation</span><span class="chiffre">{derniere ? dateCourte(derniere) : '—'}</span></div>
-  </div>
-
-  <h2>Viewers</h2>
-  {
-    viewers.length === 0 ? (
-      <p>Aucun viewer pour l'instant. <a href="/gestionnaire/viewers/nouveau">Créer le premier</a>.</p>
-    ) : (
-      <div class="defile">
-        <table class="table">
-          <thead>
-            <tr><th>Nom</th><th class="num">Encours</th><th class="num">Perf. du mois</th><th>Arrêté au</th><th>Accès</th></tr>
-          </thead>
-          <tbody>
-            {viewers.map((v) => (
-              <tr>
-                <td><a href={`/gestionnaire/viewers/${encodeURIComponent(v.id)}`}>{v.nom}</a></td>
-                <td class="num">
-                  {euros(v.encours)}
-                  {v.divergence && (
-                    <>
-                      {' '}<a class="perime" href={`/gestionnaire/viewers/${encodeURIComponent(v.id)}`} title={`Le dernier point d'historique (${euros(v.divergence.pointCents)} au ${dateCourte(v.divergence.date)}) diffère des enveloppes.`}>⚠ écart</a>
-                    </>
-                  )}
-                  {v.nbEnveloppes === 0 && (
-                    <>{' '}<a class="perime" href={`/gestionnaire/viewers/${encodeURIComponent(v.id)}?onglet=arrete`}>aucune enveloppe</a></>
-                  )}
-                </td>
-                <td class={`num ${teinte(v.perfBp)}`}>{v.perfBp === null ? '—' : signeBp(v.perfBp)}</td>
-                <td class={!v.arrete || v.arrete < seuil ? 'perime' : undefined}>{v.arrete ? dateCourte(v.arrete) : 'Aucun'}</td>
-                <td>{v.actif === 1 ? 'Actif' : 'Suspendu'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <aside>
+      <div class="jour-chiffres">
+        <a href="/gestionnaire/clients"><span class="etiquette">Encours clients</span><span class="chiffre">{euros(encours)}</span></a>
+        {potentiel && <a href="/gestionnaire/suivi"><span class="etiquette">Potentiel prospects</span><span class="chiffre">{euros(potentiel.cents)}</span></a>}
       </div>
-    )
-  }
 
-  <hr class="filet" />
-  <span class="etiquette">Dernier import CSV</span>
-  <p>{dernier ? `${dernier.nom_fichier} — ${dernier.lignes} ligne${dernier.lignes > 1 ? 's' : ''} traitée${dernier.lignes > 1 ? 's' : ''}, le ${dateCourte(dernier.cree_le)}` : 'Aucun import pour l\'instant.'}</p>
-  <div class="actions">
-    <a class="btn-plein" href="/gestionnaire/viewers/nouveau">Nouveau viewer</a>
-    <a class="btn" href="/gestionnaire/import">Importer un CSV</a>
-  </div>
+      <section class="jour-bloc">
+        <h2>À surveiller <span class="jour-n">{alertes.length}</span></h2>
+        {alertes.length === 0
+          ? <p class="aide">Tout est à jour.</p>
+          : <ul class="jour-liste">{alertes.map((a) => <li class="jour-ligne"><div class="jour-texte"><a href={a.href}>{a.texte}</a><span class="jour-sous">{a.detail}</span></div></li>)}</ul>}
+      </section>
 
-  <hr class="filet" />
-  <span class="etiquette">Logo du cabinet</span>
-  <p class="aide">Affiché sur le site et dans l'espace des clients. PNG, JPEG ou WebP, 512 Ko au plus.</p>
-  {logo && <p><img src={logo} alt="Logo actuel" height="48" /></p>}
-  <form method="post" action="/gestionnaire/fichiers/logo-cabinet" enctype="multipart/form-data" class="actions">
-    <input name="fichier" type="file" accept="image/png,image/jpeg,image/webp" required aria-label="Fichier du logo" />
-    <button class="btn" type="submit">Enregistrer le logo</button>
-  </form>
-  {logo && (
-    <form method="post" action="/gestionnaire/fichiers/logo-cabinet" enctype="multipart/form-data" class="actions">
-      <input type="hidden" name="action" value="retirer" />
-      <button class="btn" type="submit" data-confirmer="Retirer le logo du cabinet ?">Retirer le logo</button>
-    </form>
-  )}
-
-  <hr class="filet" />
-  <span class="etiquette">Exports</span>
-  <p class="aide">Fichiers CSV (séparateur point-virgule, UTF-8, ouverts par Excel). Montants en centimes, dates ISO 8601.</p>
-  <div class="actions">
-    <a class="btn" href="/gestionnaire/export/contacts" download>Contacts</a>
-    <a class="btn" href="/gestionnaire/export/sujets" download>Sujets</a>
-    <a class="btn" href="/gestionnaire/export/echanges" download>Échanges</a>
-    <a class="btn" href="/gestionnaire/export/actus" download>Actus</a>
-    {aLeRole(c.utilisateur.role, EXPORT_COMPLET_CABINET) && <a class="btn" href="/gestionnaire/export/locataire" download>Tout le cabinet (fin de contrat)</a>}
+      {pilotage && (
+        <section class="jour-bloc">
+          <h2>Marchés</h2>
+          {cours.length === 0
+            ? <p class="aide">Aucun cours disponible.</p>
+            : <ul class="jour-cours">{cours.map((x) => (
+                <li>
+                  <span>{x.libelle.replace(/\s*·\s*fonds.*$/i, '')}</span>
+                  <span class="num">{!sansValeur.has(x.cle) && `${x.valeur} `}<span class={teinte(x.variation_bp)}>{x.variation_bp === null ? '' : signeBp(x.variation_bp)}</span></span>
+                </li>
+              ))}</ul>}
+          {cours.length > 0 && <p class="aide">Séance du {dateCourte(cours[0].date)}.</p>}
+          <p><a href="/gestionnaire/actus">Actus et marchés</a> · <a href="/gestionnaire/bibliotheque">Bibliothèque du cabinet</a></p>
+        </section>
+      )}
+    </aside>
   </div>
 </Gestion>
+
+<style is:global>
+  .jour-saisie { border: 1px solid var(--filet); padding: var(--espace-m); margin: var(--espace) 0 var(--espace-l); }
+  .jour-saisie summary, .jour-modif summary, details.jour-bloc summary { cursor: pointer; color: var(--accent-clair); }
+  .jour-saisie details { margin-top: var(--espace-s); }
+  .jour-form { display: flex; flex-wrap: wrap; gap: var(--espace-s); align-items: center; margin: var(--espace-xs) 0 0; }
+  .jour-form .champ { width: auto; flex: 0 1 12rem; min-width: 0; }
+  .jour-form .jour-large { flex: 1 1 16rem; }
+  .jour-cadre { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--espace-xl); align-items: start; }
+  .jour-bloc { margin-bottom: var(--espace-l); }
+  .jour-n { font-family: var(--sans); font-size: 0.875rem; color: var(--texte-2); }
+  .jour-liste, .jour-cours { list-style: none; margin: 0; padding: 0; }
+  .jour-ligne { display: flex; gap: var(--espace-s); align-items: flex-start; padding: var(--espace-s) 0; border-bottom: 1px solid var(--filet); }
+  .jour-ligne form { margin: 0; }
+  .gest .jour-fait { padding: 0.35rem 0.8rem; }
+  .jour-texte { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+  .jour-sous { font-size: 0.8125rem; color: var(--texte-2); }
+  .jour-qui i { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; margin-right: 0.3rem; border-radius: 50%; font-style: normal; font-size: 0.625rem; color: var(--fond); }
+  .jour-modif summary { font-size: 0.8125rem; }
+  .jour-chiffres { display: grid; gap: var(--espace-m); margin-bottom: var(--espace-l); }
+  .jour-chiffres a { display: block; border: 1px solid var(--filet); padding: var(--espace-m); color: var(--texte); }
+  .jour-chiffres .chiffre { display: block; font-size: 1.5rem; }
+  .jour-cours li { display: flex; justify-content: space-between; gap: var(--espace-s); padding: 0.35rem 0; border-bottom: 1px solid var(--filet); font-size: 0.875rem; }
+  @media (max-width: 48rem) {
+    .jour-cadre { grid-template-columns: minmax(0, 1fr); gap: var(--espace); }
+    .jour-saisie .jour-form .champ, .jour-saisie .jour-form button { flex: 1 1 100%; width: 100%; }
+  }
+</style>
