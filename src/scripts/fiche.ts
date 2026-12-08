@@ -57,6 +57,10 @@ interface Etat {
   echanges: Echange[];
   membres: Membre[];
   listes: Record<string, ValeurListe[]>;
+  /** Libellés des valeurs désactivées : plus proposées, toujours lisibles. */
+  retires?: Record<string, Record<string, string>>;
+  /** Faux pour le rôle « lecture » : aucune suppression n'est proposée. */
+  peut_ecrire?: boolean;
 }
 
 // ---------------------------------------------------------------- état
@@ -89,7 +93,8 @@ interface Edition {
 }
 let edition: Edition | null = null;
 const formSujet = { ouvert: false, texte: '', echeance: '', message: '' };
-const formEchange = { ouvert: false, date: '', type: '', note: '', message: '' };
+const formEchange = { ouvert: false, id: '', date: '', type: '', note: '', message: '' };
+let refusSuppression = '';
 
 // ---------------------------------------------------------------- utilitaires
 
@@ -203,7 +208,28 @@ const liste = (nom: string): ValeurListe[] => serveur?.listes[nom] ?? [];
 const marqueurDuStatut = (cle: string): string | undefined =>
   [MARQUEUR.EN_COURS, MARQUEUR.EN_ATTENTE].find((m) => clesMarquees(serveur?.marqueurs, 'statut_sujet', m).includes(cle));
 const libelle = (nom: string, cle: string | null): string =>
-  cle === null ? '' : (liste(nom).find((v) => v.cle === cle)?.libelle ?? cle);
+  cle === null ? '' : (liste(nom).find((v) => v.cle === cle)?.libelle ?? serveur?.retires?.[nom]?.[cle] ?? cle);
+
+/** Suppression après confirmation qui nomme l'élément ; l'état est rechargé du serveur, jamais deviné. */
+async function supprimer(entite: 'sujet' | 'echange', id: string, question: string): Promise<void> {
+  if (!window.confirm(question)) return;
+  refusSuppression = '';
+  try {
+    const r = await api(`/api/suivi/${entite}/${encodeURIComponent(id)}`, { method: 'DELETE', body: '{}' });
+    if (!r.ok) refusSuppression = 'La suppression a été refusée.';
+    else liaison.versionMin = Math.max(liaison.versionMin, ((await r.json()) as { version: number }).version);
+  } catch {
+    refusSuppression = 'Hors connexion : rien n’a été supprimé.';
+  }
+  await charger();
+  rendre();
+}
+
+/** Les boutons d'une ligne déjà enregistrée (une copie provisoire n'a pas encore d'identifiant). */
+const boutonSuppression = (entite: 'sujet' | 'echange', id: string, question: string): HTMLElement | null =>
+  serveur?.peut_ecrire === false || id.startsWith('tmp-')
+    ? null
+    : h('button', { type: 'button', class: 'fiche-lien-modif', 'data-f': `suppr:${id}`, onclick: () => void supprimer(entite, id, question) }, 'Supprimer');
 const nomComplet = (c: Contact): string => `${c.nom.toLocaleUpperCase('fr')}${c.prenom ? ` ${c.prenom}` : ''}`;
 
 /** Statut suivant dans l'ordre de statut_sujet ; le dernier revient au premier. Statut inconnu : le premier. */
@@ -378,8 +404,13 @@ function enteteContact(c: Contact): HTMLElement {
     enregistrer: (v) => (v !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? 'Adresse e-mail invalide.' : maj('email')(v)),
   });
 
+  // Les types proposés, plus ceux que le contact porte encore et que le cabinet a désactivés.
+  const typesProposes = [
+    ...liste('type_contact'),
+    ...c.types.filter((t) => !liste('type_contact').some((v) => v.cle === t)).map((t) => ({ cle: t, libelle: libelle('type_contact', t), ordre: 99 })),
+  ];
   const types = h('div', { class: 'fiche-types', role: 'group', 'aria-label': 'Types' },
-    ...liste('type_contact').map((t) =>
+    ...typesProposes.map((t) =>
       h('button', {
         type: 'button', class: 'fiche-type', 'aria-pressed': c.types.includes(t.cle) ? 'true' : 'false', 'data-f': `type:${t.cle}`,
         onclick: () => {
@@ -423,7 +454,7 @@ function enteteContact(c: Contact): HTMLElement {
     ? cellule('Étape', champ({
       cle: 'contact:etape', etiquette: 'Étape', valeur: c.etape ?? '', type: 'select',
       options: liste('etape').map((v): [string, string] => [v.cle, v.libelle]).concat(
-        c.etape && !liste('etape').some((v) => v.cle === c.etape) ? [[c.etape, `${c.etape} (retirée de la liste)`]] : []),
+        c.etape && !liste('etape').some((v) => v.cle === c.etape) ? [[c.etape, `${libelle('etape', c.etape)} (désactivée)`]] : []),
       affichage: c.etape ? libelle('etape', c.etape) : h('span', { class: 'vide' }, 'Sans étape'),
       enregistrer: maj('etape'),
     }))
@@ -492,7 +523,8 @@ function blocSujets(): HTMLElement {
           }),
           retard && h('span', { class: 'alerte' }, ' · en retard'),
           fait && s.fait_le && ` · clos le ${dateCourte(s.fait_le)}`,
-          s.origine && ` · ${provenance(s.origine)}`),
+          s.origine && ` · ${provenance(s.origine)}`,
+          ' ', boutonSuppression('sujet', s.id, `Supprimer le sujet « ${s.texte} » ?`)),
         marque('sujet', s.id)),
     );
   });
@@ -555,7 +587,16 @@ function blocEchanges(): HTMLElement {
   const lignes = tous.map((x) =>
     h('div', { class: 'fiche-echange' },
       h('span', { class: 'fiche-echange-quand' }, `${dateCourte(x.date)} · ${libelle('type_echange', x.type)}`),
-      h('span', { class: 'fiche-echange-note' }, x.note ?? '', marque('echange', x.id))));
+      h('span', { class: 'fiche-echange-note' }, x.note ?? '', marque('echange', x.id)),
+      serveur?.peut_ecrire !== false && !x.id.startsWith('tmp-') && h('span', { class: 'fiche-echange-gestes' },
+        h('button', {
+          type: 'button', class: 'fiche-lien-modif', 'data-f': `modif:${x.id}`,
+          onclick: () => {
+            Object.assign(formEchange, { ouvert: true, id: x.id, date: x.date, type: x.type, note: x.note ?? '', message: '' });
+            rendre();
+          },
+        }, 'Modifier'),
+        boutonSuppression('echange', x.id, `Supprimer l’échange du ${dateCourte(x.date)} (${libelle('type_echange', x.type)}) ?`))));
 
   return h('section', { class: 'fiche-bloc', 'aria-labelledby': 'fiche-h-echanges' },
     h('div', { class: 'fiche-bloc-tete' },
@@ -564,24 +605,30 @@ function blocEchanges(): HTMLElement {
         type: 'button', class: 'fiche-ajout', 'data-f': 'echange:ajouter', 'aria-expanded': formEchange.ouvert ? 'true' : 'false',
         onclick: () => {
           formEchange.ouvert = !formEchange.ouvert;
+          // Fermer une correction l'abandonne : le formulaire redevient un ajout vide.
+          if (formEchange.id) Object.assign(formEchange, { id: '', date: '', note: '' });
           formEchange.message = '';
           if (formEchange.ouvert && !formEchange.date) formEchange.date = aujourdhui();
           rendre();
         },
       }, formEchange.ouvert ? 'Fermer' : '+ Journaliser')),
+    refusSuppression && h('p', { class: 'erreur', role: 'alert' }, refusSuppression),
     formEchange.ouvert && formulaireEchange(),
     lignes.length ? h('div', {}, ...lignes) : h('p', { class: 'fiche-vide' }, 'Aucun échange journalisé.'));
 }
 
 function formulaireEchange(): HTMLElement {
-  const types = liste('type_echange');
+  const types = [...liste('type_echange')];
+  if (formEchange.id && formEchange.type && !types.some((t) => t.cle === formEchange.type)) {
+    types.push({ cle: formEchange.type, libelle: `${libelle('type_echange', formEchange.type)} (désactivé)`, ordre: 99 });
+  }
   if (!formEchange.type && types.length) formEchange.type = types[0].cle;
   const form = h('form', { class: 'fiche-formulaire', novalidate: true },
     h('div', { class: 'grille' },
       h('div', { class: 'groupe' },
         h('label', { class: 'etiquette', for: 'fe-date' }, 'Date'),
         h('input', {
-          class: 'champ', id: 'fe-date', 'data-f': 'fe:date', type: 'date', value: formEchange.date,
+          class: 'champ', id: 'fe-date', 'data-f': 'fe:date', type: 'date', value: formEchange.date, max: aujourdhui(),
           oninput: (e) => { formEchange.date = (e.target as HTMLInputElement).value; },
         })),
       h('div', { class: 'groupe' },
@@ -598,12 +645,24 @@ function formulaireEchange(): HTMLElement {
         oninput: (e) => { formEchange.note = (e.target as HTMLTextAreaElement).value; },
       }, formEchange.note)),
     formEchange.message && h('p', { class: 'erreur', role: 'alert' }, formEchange.message),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn-plein', 'data-f': 'fe:envoyer' }, 'Journaliser')));
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn-plein', 'data-f': 'fe:envoyer' }, formEchange.id ? 'Enregistrer la correction' : 'Journaliser')));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    const corrige = { date: formEchange.date, type: formEchange.type };
     if (!dateValide(formEchange.date)) { formEchange.message = 'Une date est requise.'; rendre(); return; }
+    if (formEchange.date > aujourdhui()) {
+      formEchange.message = 'Un échange a déjà eu lieu. Pour un rendez-vous à venir, renseignez « Prochaine relance » en haut de la fiche.';
+      rendre();
+      return;
+    }
     if (!formEchange.type) { formEchange.message = 'Aucun type d’échange n’est défini.'; rendre(); return; }
     const note = formEchange.note.trim();
+    if (formEchange.id) {
+      const id = formEchange.id;
+      Object.assign(formEchange, { ouvert: false, id: '', date: '', note: '', message: '' });
+      empiler('echange', id, 'patch', { date: corrige.date, type: corrige.type, note: note || null });
+      return;
+    }
     const cle = `tmp-${++nTemp}`;
     const nouveau: Corps = { contact_id: ID, date: formEchange.date, type: formEchange.type };
     if (note) nouveau.note = note;

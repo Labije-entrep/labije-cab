@@ -10,7 +10,7 @@
 // Un marqueur ne vaut que sur une valeur ACTIVE : désactiver la valeur qui le porte, c'est retirer le rôle, et
 // les écrans le disent (« aucune valeur ne porte… ») au lieu d'afficher un zéro ou de deviner une autre valeur.
 
-export type ListeMarquee = 'type_contact' | 'statut_sujet' | 'statut_mouvement' | 'type_portefeuille';
+export type ListeMarquee = 'type_contact' | 'statut_sujet' | 'statut_mouvement' | 'type_portefeuille' | 'etape';
 
 export interface DefMarqueur {
   id: string;
@@ -31,6 +31,7 @@ export const MARQUEUR = {
   EN_ATTENTE: 'en_attente',
   CLOS: 'clos',
   DEFAUT: 'defaut',
+  SIGNE: 'signe',
 } as const;
 
 export const MARQUEURS: Record<ListeMarquee, DefMarqueur[]> = {
@@ -82,6 +83,15 @@ export const MARQUEURS: Record<ListeMarquee, DefMarqueur[]> = {
       unique: true,
       effet: 'Le type du portefeuille créé avec un nouveau viewer ou à la promotion d’un contact.',
       sans: 'Un nouveau viewer ne peut pas être créé, ni un contact promu : le portefeuille de départ n’aurait pas de type.',
+    },
+  ],
+  etape: [
+    {
+      id: MARQUEUR.SIGNE,
+      libelle: 'Devenu client',
+      unique: true,
+      effet: 'L’étape posée sur un contact au moment où son espace client est créé.',
+      sans: 'À la création de l’espace client, l’étape du contact n’est pas modifiée.',
     },
   ],
 };

@@ -9,6 +9,7 @@ import { GESTION_ECRIT, GESTION_LIT, aLeRole } from './roles';
 import type { APIContext } from 'astro';
 import { COOKIE } from './auth';
 import { appartient, type Ressource } from './cloisonnement';
+import { estFutur } from './dates';
 import type { Base, Tenant, Utilisateur } from './db';
 import type { Liste } from './listes-defaut';
 import { refusValeur, terminauxDe } from './listes';
@@ -88,20 +89,23 @@ interface Champ {
   requis?: boolean;
   /** Posé à la création seulement : jamais modifiable par PATCH. */
   creation?: boolean;
+  /** Date d'un fait accompli : jamais dans le futur. */
+  passee?: boolean;
 }
 
 const t = (col: string, max: number, requis = false): Champ => ({ col, genre: 'texte', max, requis });
 const d = (col: string): Champ => ({ col, genre: 'date' });
+const dp = (col: string): Champ => ({ col, genre: 'date', passee: true });
 
 const CONTACT: Champ[] = [
   t('nom', 200, true), t('prenom', 200), t('email', 254), t('tel', 50),
   { col: 'metier', genre: 'liste', liste: 'metier' }, t('structure', 200),
   { col: 'responsable_id', genre: 'membre' }, { col: 'binome_id', genre: 'membre' },
   { col: 'etape', genre: 'liste', liste: 'etape' },
-  { col: 'convention', genre: 'bool' }, d('convention_le'),
+  { col: 'convention', genre: 'bool' }, dp('convention_le'),
   { col: 'apporteur_id', genre: 'contact' },
-  d('relance'), d('dernier_echange'), { col: 'type_echange', genre: 'liste', liste: 'type_echange' },
-  { col: 'avoirs_cents', genre: 'entier' }, d('avoirs_le'),
+  d('relance'), dp('dernier_echange'), { col: 'type_echange', genre: 'liste', liste: 'type_echange' },
+  { col: 'avoirs_cents', genre: 'entier' }, dp('avoirs_le'),
   t('notes', 5000), t('logo_cle', 200),
   { col: 'archive', genre: 'bool' },
 ];
@@ -114,7 +118,7 @@ const SUJET: Champ[] = [
 ];
 const ECHANGE: Champ[] = [
   { col: 'contact_id', genre: 'contact', requis: true, creation: true },
-  { ...d('date'), requis: true },
+  { ...dp('date'), requis: true },
   { col: 'type', genre: 'liste', liste: 'type_echange', requis: true },
   t('note', 5000),
 ];
@@ -164,6 +168,9 @@ async function valider(c: Champ, v: unknown, a: Appel, soi: string | null): Prom
     case 'date': {
       const s = dateIso(v);
       if (!s) throw faux('date AAAA-MM-JJ attendue.');
+      if (c.passee && estFutur(s)) {
+        throw new Refus(422, 'Cette date est dans le futur. Pour un rendez-vous à venir, renseignez « Prochaine relance ».', { champ: c.col });
+      }
       return s;
     }
     case 'entier':
@@ -211,7 +218,7 @@ async function lireCorps(req: Request): Promise<Record<string, unknown>> {
 }
 
 /** Contacts : `types` est un tableau de valeurs de la liste type_contact. */
-async function lireTypes(a: Appel, corps: Record<string, unknown>): Promise<string[] | undefined> {
+async function lireTypes(a: Appel, corps: Record<string, unknown>, dejaPortes: string[] = []): Promise<string[] | undefined> {
   if (!('types' in corps)) return undefined;
   const v = corps.types;
   if (!Array.isArray(v) || v.length > 20 || v.some((x) => typeof x !== 'string')) {
@@ -219,6 +226,7 @@ async function lireTypes(a: Appel, corps: Record<string, unknown>): Promise<stri
   }
   const uniques = [...new Set(v as string[])];
   for (const x of uniques) {
+    if (dejaPortes.includes(x)) continue;
     const refus = await refusValeur(a.db, a.tenant.id, 'type_contact', x);
     if (refus) throw new Refus(422, refus, { champ: 'types' });
   }
@@ -323,6 +331,8 @@ export async function modifier(ctx: APIContext, entite: Entite): Promise<Respons
         .first();
       if (lie) throw new Refus(422, 'Les avoirs de ce contact sont calculés depuis son portail : ils ne se saisissent plus.', { champ: 'avoirs_cents' });
     }
+    // L'enregistrement tel qu'il est : une valeur de liste désactivée qu'il porte déjà reste admise.
+    const avant = (await lire(a, entite, id)) ?? {};
     const modifiables = new Map(entite.champs.filter((c) => !c.creation).map((c) => [c.col, c]));
     const sets: string[] = [];
     const vals: (string | number | null)[] = [];
@@ -331,9 +341,9 @@ export async function modifier(ctx: APIContext, entite: Entite): Promise<Respons
       const c = modifiables.get(k);
       if (!c) throw new Refus(422, `Champ inconnu ou non modifiable : ${k}.`, { champ: k });
       sets.push(`${c.col} = ?`);
-      vals.push(await valider(c, v, a, id));
+      vals.push(c.genre === 'liste' && typeof v === 'string' && v === avant[c.col] ? v : await valider(c, v, a, id));
     }
-    const types = entite.table === 'contact' ? await lireTypes(a, corps) : undefined;
+    const types = entite.table === 'contact' ? await lireTypes(a, corps, (avant.types as string[] | undefined) ?? []) : undefined;
     // Changer le statut d'un sujet sans dire la date de clôture : le serveur la déduit, pour que le saut, le retour
     // arrière et la réouverture donnent le même résultat quel que soit le client. Statut terminal : la date de clôture
     // déjà posée est gardée (clos → clos), sinon celle du jour ; statut non terminal : plus de date.
@@ -365,12 +375,28 @@ export async function modifier(ctx: APIContext, entite: Entite): Promise<Respons
         requetes.push(a.db.prepare('INSERT INTO contact_type (tenant_id, contact_id, type) VALUES (?, ?, ?)').bind(a.tenant.id, id, ty));
       }
     }
+    if (entite.table === 'echange') requetes.push(recalculerDernierEchange(a, String(avant.contact_id), String(avant.date)));
     await a.db.batch(requetes);
     const version = await incrementerVersion(a.db, a.tenant.id);
     return json({ item: await lire(a, entite, id), version });
   } catch (e) {
     return enRefus(e);
   }
+}
+
+/**
+ * Un échange corrigé ou supprimé : le contact ne doit pas garder la trace de l'ancien. On ne recalcule que si son « dernier
+ * échange » venait de lui (même date), ou si la correction le rend plus récent : une date saisie à la main reste.
+ */
+function recalculerDernierEchange(a: Appel, contactId: string, ancienneDate: string) {
+  const dernier = (col: string) =>
+    `(SELECT ${col} FROM echange WHERE contact_id = ?1 AND tenant_id = ?2 ORDER BY date DESC, cree_le DESC LIMIT 1)`;
+  return a.db
+    .prepare(
+      `UPDATE contact SET dernier_echange = ${dernier('date')}, type_echange = ${dernier('type')}, maj_le = ?3
+        WHERE id = ?1 AND tenant_id = ?2 AND (dernier_echange = ?4 OR dernier_echange IS NULL OR dernier_echange < ${dernier('date')})`,
+    )
+    .bind(contactId, a.tenant.id, maintenant(), ancienneDate);
 }
 
 export async function supprimer(ctx: APIContext, entite: Entite): Promise<Response> {
@@ -380,6 +406,7 @@ export async function supprimer(ctx: APIContext, entite: Entite): Promise<Respon
   try {
     if (id.length > 64 || !(await appartient(a.db, a.tenant.id, entite.table, id))) throw new Refus(404, 'Introuvable.');
     const T = a.tenant.id;
+    const echange = entite.table === 'echange' ? await lire(a, entite, id) : null;
     const requetes =
       entite.table === 'contact'
         ? [
@@ -390,6 +417,7 @@ export async function supprimer(ctx: APIContext, entite: Entite): Promise<Respon
             a.db.prepare('DELETE FROM contact WHERE id = ? AND tenant_id = ?').bind(id, T),
           ]
         : [a.db.prepare(`DELETE FROM ${entite.table} WHERE id = ? AND tenant_id = ?`).bind(id, T)];
+    if (echange) requetes.push(recalculerDernierEchange(a, String(echange.contact_id), String(echange.date)));
     await a.db.batch(requetes);
     const version = await incrementerVersion(a.db, T);
     return json({ supprime: id, version });

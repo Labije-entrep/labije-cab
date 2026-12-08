@@ -14,7 +14,7 @@ export interface Champ {
 }
 
 export type Bloc =
-  | { type: 'champ'; nom: string; libelle: string; long?: boolean }
+  | { type: 'champ'; nom: string; libelle: string; long?: boolean; requis?: boolean }
   | { type: 'groupe'; nom: string; libelle: string; champs: Champ[] }
   | { type: 'chaines'; nom: string; libelle: string; n: number }
   | { type: 'liste'; nom: string; libelle: string; champs: Champ[]; n?: number };
@@ -27,6 +27,8 @@ export interface Modele {
 }
 
 const champ = (nom: string, libelle: string, long = false): Bloc => ({ type: 'champ', nom, libelle, long });
+/** Le grand titre d'une page : sans lui la page publique n'a plus de titre, l'enregistrement le refuse. */
+const titrePage: Bloc = { type: 'champ', nom: 'titre', libelle: 'Titre', requis: true };
 
 export const MODELES: Modele[] = [
   {
@@ -35,7 +37,7 @@ export const MODELES: Modele[] = [
     route: '/',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       champ('mot_accent', 'Mot du titre mis en accent'),
       champ('intro', 'Introduction (un seul paragraphe)', true),
       champ('cta_primaire', 'Bouton principal (vers /contact)'),
@@ -100,7 +102,7 @@ export const MODELES: Modele[] = [
     route: '/approche',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       champ('intro', 'Introduction', true),
       {
         type: 'liste',
@@ -129,7 +131,7 @@ export const MODELES: Modele[] = [
     route: '/parcours',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       champ('intro', 'Introduction', true),
       {
         type: 'liste',
@@ -148,7 +150,7 @@ export const MODELES: Modele[] = [
     route: '/contact',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       champ('intro', 'Introduction', true),
       champ('destinataire', 'Adresse de réception des messages du formulaire'),
       {
@@ -178,7 +180,7 @@ export const MODELES: Modele[] = [
     route: '/notes',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       champ('intro', 'Introduction', true),
       champ('vide', "Message quand aucune note n'est publiée"),
     ],
@@ -189,7 +191,7 @@ export const MODELES: Modele[] = [
     route: '/mentions-legales',
     blocs: [
       champ('eyebrow', 'Étiquette au-dessus du titre'),
-      champ('titre', 'Titre'),
+      titrePage,
       {
         type: 'liste',
         nom: 'sections',
@@ -294,6 +296,11 @@ export async function enregistrerPage(
 }
 
 // ---- Formulaire de saisie, piloté par le modèle.
+
+/** Les champs indispensables laissés vides : [nom du champ, libellé]. Vide : la page peut être enregistrée. */
+export function champsManquants(m: Modele, contenu: Contenu): [string, string][] {
+  return m.blocs.flatMap((b): [string, string][] => (b.type === 'champ' && b.requis && !chaine(contenu[b.nom]) ? [[b.nom, b.libelle]] : []));
+}
 
 export type Rang =
   | { entete: string }

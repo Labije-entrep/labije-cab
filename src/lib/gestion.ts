@@ -3,9 +3,10 @@
 // Toute écriture sur un viewer passe par viewerDuTenant (ou une clause viewer_id) : le tenant
 // du gestionnaire connecté est toujours vérifié.
 
-import { accueilDuRole } from './auth';
+import { accueilDuRole, demanderLien } from './auth';
+import { estFutur } from './dates';
 import { AccesRefuse, appartient, exiger } from './cloisonnement';
-import { evenementCreation } from './acces';
+import { evenementCreation, publierDossier, suspendreAcces } from './acces';
 import { type Acteur } from './journal';
 import { CABINET_ECRIT, CABINET_LIT, REGLAGES, aLeRole } from './roles';
 import { creerMailer, envDe } from './mail';
@@ -316,7 +317,7 @@ export function dernierImport(db: Base, tenantId: string): Promise<ImportCsv | n
 
 // ---------------------------------------------------------------- viewers
 
-const COLONNES_VIEWER = 'id, tenant_id, email, nom, role, actif, cree_le';
+const COLONNES_VIEWER = 'id, tenant_id, email, nom, role, actif, cree_le, statut';
 
 export async function viewerDuTenant(db: Base, tenantId: string, id: string): Promise<Utilisateur | null> {
   if (!(await appartient(db, tenantId, 'viewer', id))) return null;
@@ -391,6 +392,44 @@ export async function envoyerLien(locals: unknown, email: string, nom: string, l
     if (tenantId) await noterIncident(envDe(locals).DB, tenantId, 'mail_refuse', `Lien de première connexion non envoyé à ${email} : ${message}`);
     return false;
   }
+}
+
+// ---------------------------------------------------------------- accès d'un client à son espace
+
+export const ACTIONS_ACCES = ['inviter', 'suspendre', 'retablir'];
+export type RetourAcces = 'invite' | 'invite_echec' | 'invite_suspendu' | 'suspendu' | 'retabli' | 'acces_inchange';
+
+/**
+ * Renvoyer l'invitation, suspendre ou rétablir l'accès d'un client, depuis sa fiche. Un client n'est jamais un accès facturé.
+ * `lien` construit l'adresse de connexion à partir du jeton (l'hôte de l'espace du cabinet).
+ */
+export async function gererAccesViewer(
+  db: Base,
+  tenantId: string,
+  viewer: Utilisateur,
+  action: string,
+  acteur: Acteur,
+  locals: unknown,
+  lien: (jeton: string) => string,
+): Promise<RetourAcces> {
+  if (viewer.role !== 'viewer' || viewer.tenant_id !== tenantId) return 'acces_inchange';
+  if (action === 'inviter') {
+    if (viewer.actif !== 1) return 'invite_suspendu';
+    const jeton = await demanderLien(db, tenantId, viewer.email);
+    const envoye = jeton ? await envoyerLien(locals, viewer.email, viewer.nom, lien(jeton), tenantId) : false;
+    if (envoye) await publierDossier(db, tenantId, viewer.id, acteur);
+    return envoye ? 'invite' : 'invite_echec';
+  }
+  const r = await suspendreAcces(db, tenantId, viewer.id, action === 'retablir', acteur);
+  if (!r.ok) return 'acces_inchange';
+  // Suspendu : les sessions ouvertes et les liens en attente ne doivent pas resservir après un rétablissement.
+  if (action === 'suspendre') {
+    await db.batch([
+      db.prepare('DELETE FROM session WHERE utilisateur_id = ?').bind(viewer.id),
+      db.prepare('DELETE FROM jeton_connexion WHERE utilisateur_id = ?').bind(viewer.id),
+    ]);
+  }
+  return action === 'retablir' ? 'retabli' : 'suspendu';
 }
 
 // ---------------------------------------------------------------- onglets d'un viewer
@@ -511,7 +550,7 @@ async function creerPortefeuille(db: Base, tenantId: string, viewerId: string, f
 async function majPortefeuilles(db: Base, tenantId: string, viewerId: string, f: FormData): Promise<Erreurs> {
   const e: Erreurs = {};
   const types = await validateurDe(db, tenantId, 'type_portefeuille');
-  const siens = new Set((await portefeuillesDuViewer(db, tenantId, viewerId, true)).map((x) => x.id));
+  const siens = new Map((await portefeuillesDuViewer(db, tenantId, viewerId, true)).map((x) => [x.id, x.type]));
   const n = entier(f.get('n'), 0, 50);
   const maj: unknown[][] = [];
   for (let i = 0; i < n; i++) {
@@ -520,7 +559,8 @@ async function majPortefeuilles(db: Base, tenantId: string, viewerId: string, f:
     const libelle = texte(f.get(`r${i}_libelle`), 120);
     if (!libelle) e[`r${i}_libelle`] = 'Libellé requis.';
     const type = texte(f.get(`r${i}_type`), 40);
-    if (!types.valide(type)) e[`r${i}_type`] = types.message;
+    // Une valeur désactivée dans les réglages n'est plus proposée, mais ne doit jamais bloquer ni effacer ce qui la porte.
+    if (!types.valide(type) && type !== siens.get(id)) e[`r${i}_type`] = types.message;
     const ordreS = texte(f.get(`r${i}_ordre`), 4);
     if (!/^\d{1,3}$/.test(ordreS)) e[`r${i}_ordre`] = 'Entier de 0 à 999.';
     maj.push([libelle, type, Number(ordreS), id]);
@@ -594,6 +634,14 @@ const norm = (s: string) => s.trim().toLowerCase();
 const MSG_EUROS = 'Montant en euros, avec virgule (ex. 25000,00).';
 const MSG_PCT = 'Pourcentage avec virgule (ex. 6,40).';
 const MSG_DATE = 'Date au format AAAA-MM-JJ.';
+const MSG_FUTUR = 'Cette date est dans le futur : saisissez une date passée ou celle du jour.';
+
+/** Une date qui note un fait accompli (ouverture, arrêté, signature) : lisible et pas dans le futur. */
+function datePassee(s: string): { date: string | null; message: string | null } {
+  const date = lireDate(s);
+  if (!date) return { date: null, message: MSG_DATE };
+  return estFutur(date) ? { date: null, message: MSG_FUTUR } : { date, message: null };
+}
 
 async function enregistrerFiche(db: Base, viewerId: string, f: FormData): Promise<Erreurs> {
   const e: Erreurs = {};
@@ -620,6 +668,7 @@ async function enregistrerFiche(db: Base, viewerId: string, f: FormData): Promis
   const perte = montant('perte_max');
   const liquidite = montant('liquidite');
   const signee = date('allocation_signee_le');
+  if (signee && estFutur(signee)) e.allocation_signee_le = MSG_FUTUR;
   const prochain = date('prochain_point');
   if (Object.keys(e).length) return e;
   await db
@@ -671,10 +720,11 @@ async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise
     if (valo === null) e[`r${i}_valo`] = MSG_EUROS;
     const perf = perfS ? lireBp(perfS) : null;
     if (perfS && perf === null) e[`r${i}_perf`] = MSG_PCT;
-    const ouverte = ouverteS ? lireDate(ouverteS) : null;
-    if (ouverteS && !ouverte) e[`r${i}_ouverte`] = MSG_DATE;
-    const arrete = lireDate(arreteS);
-    if (!arrete) e[`r${i}_arrete`] = MSG_DATE;
+    const o = ouverteS ? datePassee(ouverteS) : null;
+    if (o?.message) e[`r${i}_ouverte`] = o.message;
+    const ouverte = o?.date ?? null;
+    const { date: arrete, message: mArrete } = datePassee(arreteS);
+    if (mArrete) e[`r${i}_arrete`] = mArrete;
     const v = [libelle, etab || null, ouverte, valo, perf, arrete, i];
     if (id) maj.push({ id, v }); else ajout.push(v);
   }
@@ -746,8 +796,8 @@ async function enregistrerLignes(db: Base, tenantId: string, viewerId: string, p
     if (pvS && pv === null) e[`r${i}_pv`] = MSG_EUROS;
     const frais = fraisS ? lireBp(fraisS) : null;
     if (fraisS && frais === null) e[`r${i}_frais`] = MSG_PCT;
-    const arrete = lireDate(arreteS);
-    if (!arrete) e[`r${i}_arrete`] = MSG_DATE;
+    const { date: arrete, message: mArrete } = datePassee(arreteS);
+    if (mArrete) e[`r${i}_arrete`] = mArrete;
     const v = [libelle, classe, valo, pv, frais, arrete, i];
     if (id) maj.push({ id, env, v }); else ajout.push({ env, v });
   }
@@ -872,6 +922,14 @@ export interface Apercu {
   forte: boolean;
   /** Un point existe déjà à cette date : il sera remplacé. */
   remplace: boolean;
+  /** Nouvel arrêté sans point antérieur : variation par rapport aux enveloppes en base, pour que l'erreur d'un zéro se voie. */
+  variation?: { avantCents: number; bp: number } | null;
+  /** Empreinte de tout ce qui sera écrit : la confirmation ne vaut que pour ce qui a été montré. */
+  empreinte?: string;
+  /** Une confirmation est arrivée avec des valeurs différentes de celles montrées : rien n'a été écrit. */
+  modifie?: boolean;
+  /** La valeur du point suit la somme des enveloppes (le gestionnaire ne l'a pas saisie à la main). */
+  suit?: boolean;
 }
 
 const SEUIL_PERF_BP = 2000;
@@ -926,8 +984,8 @@ async function enregistrerPoint(
   f: FormData,
 ): Promise<{ erreurs: Erreurs; apercu?: Apercu }> {
   const e: Erreurs = {};
-  const date = lireDate(texte(f.get('date'), 10));
-  if (!date) e.date = MSG_DATE;
+  const { date, message } = datePassee(texte(f.get('date'), 10));
+  if (message) e.date = message;
   const valeur = lireEuros(texte(f.get('valeur'), 20));
   if (valeur === null) e.valeur = MSG_EUROS;
   const verseS = texte(f.get('verse'), 20);
@@ -955,11 +1013,17 @@ export function pointAu(db: Base, pf: string, date: string): Promise<Point | nul
     .first<Point>();
 }
 
+/** SHA-256 en hexadécimal de ce qui sera écrit. */
+async function empreinteDe(donnees: unknown): Promise<string> {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(donnees)));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * Un arrêté mensuel en un seul formulaire : valeurs des enveloppes et des lignes, et point du
  * mois. Les champs sont numérotés dans l'ordre de enveloppesDuViewer / lignesDesEnveloppes.
- * Une enveloppe qui a des lignes vaut la somme de ses lignes. Rien n'est écrit sans que la
- * performance du mois ait été montrée (perf_vue) puis confirmée ; l'écriture est une seule
+ * Une enveloppe qui a des lignes vaut la somme de ses lignes. Rien n'est écrit sans que le
+ * récapitulatif ait été montré puis confirmé À L'IDENTIQUE (empreinte `vu`) ; l'écriture est une seule
  * transaction : arrete_le des enveloppes et des lignes, et le point à cette date.
  */
 async function enregistrerArrete(
@@ -970,13 +1034,14 @@ async function enregistrerArrete(
   f: FormData,
 ): Promise<{ erreurs: Erreurs; apercu?: Apercu }> {
   const e: Erreurs = {};
-  const date = lireDate(texte(f.get('date'), 10));
-  if (!date) return { erreurs: { date: MSG_DATE } };
+  const { date, message } = datePassee(texte(f.get('date'), 10));
+  if (!date) return { erreurs: { date: message!, general: message! } };
   const envs = await enveloppesDuViewer(db, tenantId, viewerId, pf);
   const lignes = await lignesDesEnveloppes(db, envs.map((x) => x.id));
   const g = (nom: string, max = 20) => texte(f.get(nom), max);
 
   const requetes: Requete[] = [];
+  const saisi: unknown[] = [];
   const valoEnv = new Map<string, number>();
   lignes.forEach((l, j) => {
     if (g(`l${j}_id`, 64) !== l.id) { e.general = 'Les données ont changé : rechargez la page.'; return; }
@@ -989,6 +1054,7 @@ async function enregistrerArrete(
     const frais = fraisS ? lireBp(fraisS) : null;
     if (fraisS && frais === null) e[`l${j}_frais`] = MSG_PCT;
     if (valo === null) return;
+    saisi.push([l.id, valo, pv, frais]);
     valoEnv.set(l.enveloppe_id, (valoEnv.get(l.enveloppe_id) ?? 0) + valo);
     requetes.push(
       db
@@ -1010,6 +1076,7 @@ async function enregistrerArrete(
       total = v;
     }
     somme += total;
+    saisi.push([env.id, total, perf]);
     requetes.push(
       db
         .prepare('UPDATE enveloppe SET valorisation_cents = ?, perf_bp = ?, arrete_le = ? WHERE id = ? AND portefeuille_id = ?')
@@ -1020,7 +1087,8 @@ async function enregistrerArrete(
   const existant = await pointAu(db, pf, date);
   const valeurS = g('valeur');
   // Valeur du point laissée telle que proposée, sans point existant : elle suit la somme recalculée.
-  const valeur = !existant && (valeurS === '' || valeurS === g('valeur_init')) ? somme : lireEuros(valeurS);
+  const suit = !existant && (valeurS === '' || valeurS === g('valeur_init'));
+  const valeur = suit ? somme : lireEuros(valeurS);
   if (valeur === null) e.valeur = MSG_EUROS;
   const verseS = g('verse');
   const verseSaisi = verseS ? lireEuros(verseS) : undefined;
@@ -1029,7 +1097,16 @@ async function enregistrerArrete(
 
   const verse = verseSaisi ?? (await pointPrecedent(db, pf, date))?.verseCents ?? 0;
   const apercu = await apercuPoint(db, pf, date, valeur!, verse!);
-  if (g('confirmer', 1) !== '1' || g('perf_vue', 12) !== String(apercu.perfBp ?? 'nc')) {
+  apercu.suit = suit;
+  const avant = envs.reduce((s, x) => s + x.valorisation_cents, 0);
+  if (apercu.perfBp === null && avant > 0) {
+    const bp = Math.round(((valeur! - avant) * 10000) / avant);
+    apercu.variation = { avantCents: avant, bp };
+    if (Math.abs(bp) > SEUIL_PERF_BP) apercu.forte = true;
+  }
+  apercu.empreinte = await empreinteDe([pf, date, valeur, verse, apercu.perfBp, saisi]);
+  if (g('confirmer', 1) !== '1' || g('vu', 64) !== apercu.empreinte) {
+    apercu.modifie = g('confirmer', 1) === '1';
     return { erreurs: {}, apercu };
   }
   requetes.push(
@@ -1062,6 +1139,7 @@ async function importerPoints(db: Base, pf: string, f: FormData): Promise<Erreur
     // Colonne vide : versements inchangés depuis le point précédent.
     const verse = (r[2] ?? '').trim() ? lireEuros(r[2]) : undefined;
     if (!date || valeur === null || verse === null) problemes.push(`ligne ${i + 1}`);
+    else if (estFutur(date)) problemes.push(`ligne ${i + 1} (date dans le futur)`);
     else points.push([date, valeur, verse]);
   });
   if (problemes.length) {
@@ -1222,6 +1300,7 @@ export async function analyserImport(
     }
     l.arrete_le = lireDate(r[7] ?? '');
     if (!l.arrete_le) motifs.push('date d\'arrêté invalide');
+    else if (estFutur(l.arrete_le)) motifs.push('date d\'arrêté dans le futur');
     // Portefeuille visé. Jamais de devinette : sans colonne, seul un viewer à un seul portefeuille actif est accepté.
     if (l.viewerId) {
       const siens = await portefeuillesDe(l.viewerId);

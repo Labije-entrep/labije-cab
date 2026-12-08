@@ -54,6 +54,8 @@ interface Etat {
   sujets: Sujet[];
   membres: Membre[];
   listes: Record<string, ValeurListe[]>;
+  /** Libellés des valeurs désactivées : plus proposées, toujours lisibles. */
+  retires?: Record<string, Record<string, string>>;
 }
 
 type Indicateur = 'vus' | 'ouverts' | 'encours' | 'attente' | 'retard' | 'relance' | 'sans' | 'avoirs';
@@ -209,15 +211,25 @@ function appliquerSujet(x: Sujet): Sujet {
 
 const tousSujets = (): Sujet[] => (serveur ? serveur.sujets.map(appliquerSujet) : []);
 
-interface Avoirs { cents: number; le: string | null; portail: boolean }
+interface Avoirs { cents: number; le: string | null; portail: boolean; estimation?: boolean }
 function avoirsDe(c: Contact): Avoirs | null {
-  // Contact du portail : sans arrêté il n'y a pas d'avoirs à afficher (ni à compter).
-  if (c.viewer_id) return c.avoirs_portail && c.avoirs_portail.le !== null ? { ...c.avoirs_portail, portail: true } : null;
+  // Contact du portail : les avoirs viennent des arrêtés. Avant le premier, l'estimation saisie reste, signalée comme telle.
+  if (c.viewer_id && c.avoirs_portail && c.avoirs_portail.le !== null) return { ...c.avoirs_portail, portail: true };
+  if (c.viewer_id) {
+    return c.avoirs_cents === null || c.avoirs_cents === undefined ? null : { cents: c.avoirs_cents, le: c.avoirs_le, portail: false, estimation: true };
+  }
   return c.avoirs_cents === null || c.avoirs_cents === undefined ? null : { cents: c.avoirs_cents, le: c.avoirs_le, portail: false };
 }
 
 const libelle = (liste: string, cle: string | null): string =>
-  cle === null ? '' : (serveur?.listes[liste]?.find((v) => v.cle === cle)?.libelle ?? cle);
+  cle === null ? '' : (serveur?.listes[liste]?.find((v) => v.cle === cle)?.libelle ?? serveur?.retires?.[liste]?.[cle] ?? cle);
+
+/** Les choix d'une liste, plus les valeurs désactivées que l'enregistrement porte encore : sans elles, l'enregistrer les effacerait. */
+function choixAvec(liste: string, portees: string[]): [string, string][] {
+  const actives = (serveur?.listes[liste] ?? []).map((v): [string, string] => [v.cle, v.libelle]);
+  const retirees = portees.filter((p) => p && !actives.some(([k]) => k === p)).map((p): [string, string] => [p, `${libelle(liste, p)} (désactivé)`]);
+  return [...actives, ...retirees];
+}
 
 /** « ouvert » : tout sujet non archivé dont le statut n'est pas terminal dans statut_sujet (voir estTerminal). */
 const estClos = (s: Sujet): boolean => estTerminal(serveur?.terminaux, 'statut_sujet', s.statut);
@@ -519,7 +531,7 @@ function celluleAvoirs(c: Contact, av: Avoirs | null, apportes: Contact[], perim
     return h('span', {},
       h('span', { class: `gros${av.portail ? '' : ' saisi'}` }, euros(av.cents)),
       h('span', { class: `suivi-sous mono${perime ? ' perime' : ''}` },
-        av.portail ? (av.le ? `au ${dateCourte(av.le)}` : 'aucun arrêté') : av.le ? `saisi au ${dateCourte(av.le)}` : 'saisi à la main'));
+        av.estimation ? 'estimation, avant arrêté' : av.portail ? (av.le ? `au ${dateCourte(av.le)}` : 'aucun arrêté') : av.le ? `saisi au ${dateCourte(av.le)}` : 'saisi à la main'));
   }
   if (c.viewer_id) return h('span', {}, '—', h('span', { class: 'suivi-sous mono perime' }, 'aucun arrêté'));
   if (apportes.length > 0) {
@@ -719,7 +731,7 @@ function carteSujet(x: Sujet, ct: Contact, hors: boolean): HTMLElement {
     h('p', { class: 'suivi-carte-sous' },
       x.echeance ? `Échéance ${dateCourte(x.echeance)}` : 'Sans échéance',
       retard && h('span', { class: 'alerte' }, ' · en retard')),
-    hors && h('p', { class: 'suivi-carte-sous' }, `Le statut « ${x.statut} » n’est plus dans la liste.`),
+    hors && h('p', { class: 'suivi-carte-sous' }, `Le statut « ${libelle('statut_sujet', x.statut)} » n’est plus dans la liste.`),
     marque('sujet', x.id, 'suivi-marque'),
     // Boutons (avancer, reculer) et liste « Déplacer vers… » : le déplacement au clavier et au toucher ; le glisser-déposer s'y ajoute.
     h('div', { class: 'suivi-deplacer' },
@@ -797,7 +809,7 @@ function parcours(c: Calcul): HTMLElement {
           sous && h('p', { class: 'suivi-carte-sous' }, sous),
           h('p', { class: 'suivi-carte-avoirs' }, celluleAvoirs(x, av, [], perime)),
           membre && h('p', { class: 'suivi-carte-sous' }, avatar(membre), ' ', membre.nom),
-          hors && x.etape && h('p', { class: 'suivi-carte-sous' }, `L’étape « ${x.etape} » n’est plus dans la liste.`),
+          hors && x.etape && h('p', { class: 'suivi-carte-sous' }, `L’étape « ${libelle('etape', x.etape)} » n’est plus dans la liste.`),
           marque('contact', x.id, 'suivi-marque'),
           h('div', { class: 'suivi-deplacer' },
             ...gestesDeplacement(`etape:${x.id}`, nomComplet(x), x.etape, etapes, precedent, suivant, (cle) => deplacerContact(x.id, cle))));
@@ -877,7 +889,7 @@ function ouvrirDialogue(id: string | null, declencheur: HTMLElement): void {
       champ('nom', 'Nom', 'text', { required: true, autocomplete: 'off' }),
       champ('prenom', 'Prénom', 'text', { autocomplete: 'off' }),
       champ('structure', 'Structure', 'text', { autocomplete: 'off' }),
-      choix('metier', 'Métier', (serveur.listes.metier ?? []).map((v) => [v.cle, v.libelle])),
+      choix('metier', 'Métier', choixAvec('metier', [initial.metier])),
       champ('email', 'E-mail', 'email', { autocomplete: 'off' }),
       champ('tel', 'Téléphone', 'tel', { autocomplete: 'off' }),
       choix('responsable_id', 'En charge', serveur.membres.filter((m) => m.actif === 1 || m.id === initial.responsable_id).map((m) => [m.id, m.nom])),
@@ -886,8 +898,8 @@ function ouvrirDialogue(id: string | null, declencheur: HTMLElement): void {
     h('fieldset', {},
       h('legend', { class: 'etiquette' }, 'Type'),
       h('div', { class: 'coches' },
-        ...(serveur.listes.type_contact ?? []).map((t) =>
-          h('label', {}, h('input', { type: 'checkbox', name: 'types', value: t.cle, checked: initial.types.includes(t.cle) }), t.libelle))),
+        ...choixAvec('type_contact', initial.types).map(([cle, nom]) =>
+          h('label', {}, h('input', { type: 'checkbox', name: 'types', value: cle, checked: initial.types.includes(cle) }), nom))),
     ),
     liePortail
       ? h('p', { class: 'aide' }, 'Les avoirs de ce contact viennent de son portail : ils ne se saisissent pas ici.')

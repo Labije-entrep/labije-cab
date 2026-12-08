@@ -175,7 +175,7 @@ test('courriels : demande de lien, nouveau viewer, promotion et premier gestionn
   const nv = await envoyer(env, { hote: c.hote, url: '/gestionnaire/viewers/nouveau', cookie, formulaire: { nom: 'Nouvelle Cliente', email: 'nouvelle@cabinet-a.test' } });
   assert.equal(nv.statut, 303, nv.texte);
   assert.ok(dernierLien().startsWith(`http://${AUTRE}/connexion/`), dernierLien());
-  const promo = await envoyer(env, { hote: c.hote, url: `/gestionnaire/passerelle/promotion/${c.donnees.contact}`, cookie, formulaire: {} });
+  const promo = await envoyer(env, { hote: c.hote, url: `/gestionnaire/passerelle/promotion/${c.donnees.contact}`, cookie, formulaire: { envoyer: '1' } });
   assert.ok([302, 303].includes(promo.statut), String(promo.statut));
   if (reseau.courriels().at(-1)!.sujet.includes('accès')) assert.ok(dernierLien().startsWith(`http://${AUTRE}/connexion/`), dernierLien());
   // 4. Le premier gestionnaire d'un cabinet créé depuis la console.

@@ -47,7 +47,7 @@ export const LISTES_DEFAUT: Record<Liste, ValeurDefaut[]> = {
     ['contact', 'Premier contact'],
     ['rdv', 'RDV'],
     ['proposition', 'Proposition'],
-    ['signe', 'Signé'],
+    ['signe', 'Signé', null, 'signe'],
     ['perdu', 'Perdu', 'terminal'],
   ],
   type_echange: [

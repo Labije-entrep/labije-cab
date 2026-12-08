@@ -70,6 +70,11 @@ export async function promouvoir(db: Base, tenantId: string, contactId: string, 
   const typeDefaut = await cleMarquee(db, tenantId, 'type_portefeuille', MARQUEUR.DEFAUT);
   if (!typeDefaut) return { ok: false, code: 'type_absent' };
 
+  // Le contact suit : il quitte le parcours de prospection pour le type « client », à l'étape « devenu client ».
+  const typeParcours = await cleMarquee(db, tenantId, 'type_contact', MARQUEUR.PARCOURS);
+  const typeClient = await cleMarquee(db, tenantId, 'type_contact', MARQUEUR.CLIENT);
+  const etapeSignee = await cleMarquee(db, tenantId, 'etape', MARQUEUR.SIGNE);
+
   const nom = [c.prenom?.trim(), c.nom.trim()].filter(Boolean).join(' ');
   const viewerId = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -86,6 +91,13 @@ export async function promouvoir(db: Base, tenantId: string, contactId: string, 
         .prepare('UPDATE contact SET viewer_id = ?, maj_le = ? WHERE id = ? AND tenant_id = ? AND viewer_id IS NULL')
         .bind(viewerId, now, contactId, tenantId),
       evenementCreation(db, tenantId, viewerId, 'viewer', email, acteur),
+      ...(typeClient
+        ? [
+            db.prepare('DELETE FROM contact_type WHERE tenant_id = ? AND contact_id = ? AND type IN (?, ?)').bind(tenantId, contactId, typeClient, typeParcours ?? typeClient),
+            db.prepare('INSERT INTO contact_type (tenant_id, contact_id, type) VALUES (?, ?, ?)').bind(tenantId, contactId, typeClient),
+          ]
+        : []),
+      ...(etapeSignee ? [db.prepare('UPDATE contact SET etape = ? WHERE id = ? AND tenant_id = ?').bind(etapeSignee, contactId, tenantId)] : []),
     ]);
   } catch {
     // Adresse prise entre-temps, ou contact promu par un autre clic : on relit pour dire laquelle.

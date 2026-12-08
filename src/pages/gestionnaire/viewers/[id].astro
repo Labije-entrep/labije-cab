@@ -8,7 +8,7 @@ import { signeBp, teinte } from '../../../lib/espace';
 import {
   contexte, viewerDuTenant, traiter, optionsDe, texte, ecartAllocation, formEuros, formBp, type Erreurs,
   type Apercu, lireDate, pointAu, pointPrecedent,
-  divergencePointEnveloppes, perfParPoint, perfForte,
+  divergencePointEnveloppes, perfParPoint, perfForte, ACTIONS_ACCES, gererAccesViewer,
 } from '../../../lib/gestion';
 import {
   ficheDuViewer, enveloppesDuViewer, lignesDesEnveloppes, ciblesDuViewer, pointsDuViewer, mouvementsDuViewer, portefeuillesDuViewer,
@@ -16,7 +16,9 @@ import {
 } from '../../../lib/db';
 import { euros, pourcent, dateCourte } from '../../../lib/format';
 import { LIMITE_PDF, MESSAGES_REFUS } from '../../../lib/fichiers';
-import { libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
+import { dernierTrimestreClos, libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
+import { aujourdhuiParis } from '../../../lib/dates';
+import { lienConnexion } from '../../../lib/adresses';
 import { clesMarqueesDe, libellesDe } from '../../../lib/listes';
 import { MARQUEUR, marqueursDeLaListe } from '../../../lib/marqueurs';
 
@@ -35,6 +37,9 @@ const nomStatut = (await libellesDe(db, tenant.id, 'statut_mouvement')).lire;
 const classesAvec = (v: string): [string, string][] =>
   v && !CLASSES.some(([k]) => k === v) ? [...CLASSES, [v, `${nomClasse(v)} (désactivée)`]] : CLASSES;
 const base = `/gestionnaire/viewers/${encodeURIComponent(viewer.id)}`;
+const nomType = (await libellesDe(db, tenant.id, 'type_portefeuille')).lire;
+const nomCategorie = (await libellesDe(db, tenant.id, 'categorie_doc')).lire;
+const typesAvec = (t: string): [string, string][] => (t && !TYPES_PF.some(([k]) => k === t) ? [...TYPES_PF, [t, `${nomType(t)} (désactivé)`]] : TYPES_PF);
 
 const ONGLETS: [string, string][] = [
   ['arrete', 'Nouvel arrêté'], ['fiche', 'Fiche'], ['portefeuilles', 'Portefeuilles'], ['enveloppes', 'Enveloppes'], ['lignes', 'Lignes'],
@@ -50,6 +55,13 @@ let pfDemande = Astro.url.searchParams.get('pf') ?? '';
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
   valeurs = Object.fromEntries([...f].filter(([, v]) => typeof v === 'string')) as Record<string, string>;
+  // L'accès du client à son espace : invitation, suspension, rétablissement.
+  const action = texte(f.get('action'), 30);
+  if (ACTIONS_ACCES.includes(action)) {
+    const acteur = { id: c.utilisateur.id, role: c.utilisateur.role };
+    const code = await gererAccesViewer(db, tenant.id, viewer, action, acteur, Astro.locals, (jeton) => lienConnexion(tenant, Astro.url, jeton));
+    return Astro.redirect(`${base}?onglet=fiche&acces=${code}`, 303);
+  }
   const r = await traiter(db, tenant.id, viewer.id, texte(f.get('action'), 30), f);
   onglet = r.onglet;
   if (r.pf) pfDemande = r.pf;
@@ -72,7 +84,7 @@ const pf = portefeuilles.find((x) => x.id === pfDemande) ?? actifs[0] ?? portefe
 const SUIVI = ['arrete', 'enveloppes', 'lignes', 'cibles', 'historique'];
 const parPf = SUIVI.includes(onglet);
 const lien = (k: string) => `${base}?onglet=${k}${parPf && SUIVI.includes(k) && pf ? `&pf=${encodeURIComponent(pf.id)}` : ''}`;
-const libelleType = (t: string) => TYPES_PF.find(([k]) => k === t)?.[1] ?? t;
+const libelleType = (t: string) => nomType(t);
 
 const fiche = onglet === 'fiche' ? await ficheDuViewer(db, tenant.id, viewer.id) : null;
 // Les onglets de suivi lisent le portefeuille choisi ; Mouvements propose toutes les enveloppes du viewer.
@@ -95,18 +107,23 @@ const MSG_RAPPORTS: Record<string, string> = {
   trimestre: 'Trimestre invalide : choisissez un trimestre dans la liste.',
 };
 const TRIMESTRES = onglet === 'rapports' ? trimestresProposes(new Date()) : [];
+const TRIMESTRE_CLOS = dernierTrimestreClos(new Date());
 const erreurRapport = MSG_RAPPORTS[p.get('erreur') ?? ''] ?? null;
 const sansClos = onglet === 'mouvements' && (await clesMarqueesDe(db, tenant.id, 'statut_mouvement', MARQUEUR.CLOS)).length === 0;
 const mouvements = onglet === 'mouvements' ? await mouvementsDuViewer(db, viewer.id) : [];
 const ecarts = onglet === 'cibles' ? ecartAllocation(lignes, cibles) : [];
 
 // Nouvel arrêté : la date choisie (par défaut aujourd'hui) ; un point déjà présent à cette date est chargé.
-const dateArrete = lireDate(valeurs.date ?? p.get('date') ?? '') ?? new Date().toISOString().slice(0, 10);
+const aujourdhui = aujourdhuiParis();
+const dateArrete = lireDate(valeurs.date ?? p.get('date') ?? '') ?? aujourdhui;
 const pointExistant = onglet === 'arrete' && pf ? await pointAu(db, pf.id, dateArrete) : null;
 const precedent = onglet === 'arrete' && pf ? await pointPrecedent(db, pf.id, dateArrete) : null;
 const sommeEnveloppes = enveloppes.reduce((s, e) => s + e.valorisation_cents, 0);
 const valeurProposee = formEuros(pointExistant ? pointExistant.valeur_cents : sommeEnveloppes);
 const verseProposee = formEuros(pointExistant ? pointExistant.versements_cumules_cents : precedent?.verseCents);
+// Après vérification, les champs montrent exactement ce qui sera écrit (la valeur qui suit la somme comprise).
+const valeurAffichee = apercu ? formEuros(apercu.valeurCents) : v('valeur', valeurProposee);
+const valeurInit = apercu?.suit ? formEuros(apercu.valeurCents) : v('valeur_init', valeurProposee);
 // Deux saisies distinctes : le point d'historique (onglet Historique) et l'état actuel des enveloppes. On les compare, par
 // portefeuille actif, pour avertir sans jamais les fusionner.
 const ONGLETS_ALERTE = ['fiche', 'arrete', 'historique', 'enveloppes', 'lignes'];
@@ -124,6 +141,24 @@ if (ONGLETS_ALERTE.includes(onglet)) {
   sansEnveloppe = nbEnv === 0;
 }
 const perfs = onglet === 'historique' ? perfParPoint(points) : new Map<string, number | null>();
+// Messages de l'accès : textes fixes choisis par code.
+const MSG_ACCES: Record<string, [string, boolean]> = {
+  invite: ['Invitation envoyée : le lien de connexion est valable 15 minutes.', false],
+  invite_echec: ['L’invitation n’a pas pu être envoyée (envoi refusé, ou trop de demandes dans l’heure). Réessayez plus tard.', true],
+  invite_suspendu: ['L’accès est suspendu : rétablissez-le avant d’envoyer une invitation.', true],
+  suspendu: ['Accès suspendu : ce client ne peut plus se connecter. Son dossier est intact.', false],
+  retabli: ['Accès rétabli.', false],
+  acces_inchange: ['Rien n’a changé.', true],
+};
+const retourAcces = MSG_ACCES[p.get('acces') ?? ''] ?? null;
+// Tant qu'aucune enveloppe n'existe, l'estimation saisie dans le suivi tient lieu de repère (jamais d'un arrêté).
+const estimation = await db
+  .prepare(
+    `SELECT avoirs_cents FROM contact WHERE tenant_id = ?1 AND viewer_id = ?2 AND avoirs_cents IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM enveloppe e JOIN portefeuille pf ON pf.id = e.portefeuille_id WHERE pf.viewer_id = ?2 AND pf.tenant_id = ?1)`,
+  )
+  .bind(tenant.id, viewer.id)
+  .first<{ avoirs_cents: number }>();
 const rowsCibles = [...cibles, null, null];
 let compteur = 0;
 ---
@@ -131,6 +166,21 @@ let compteur = 0;
   <span class="etiquette">Viewer</span>
   <h1>{viewer.nom}</h1>
   <p class="aide">{viewer.email}</p>
+  {estimation && <p class="aide">Patrimoine estimé : {euros(estimation.avoirs_cents)} (saisi dans le suivi, avant tout arrêté).</p>}
+  <div class="actions acces-client">
+    <span class={viewer.actif === 1 ? 'aide' : 'aide perime'}>{viewer.actif !== 1 ? 'Accès suspendu' : viewer.statut === 'brouillon' ? 'Invitation pas encore envoyée' : 'Accès ouvert'}</span>
+    {viewer.actif === 1 && (
+      <form method="post" data-confirmer={`Envoyer l’invitation à ${viewer.email} ?`}>
+        <input type="hidden" name="action" value="inviter" />
+        <button class="btn" type="submit">{viewer.statut === 'brouillon' ? 'Envoyer l’invitation' : 'Renvoyer l’invitation'}</button>
+      </form>
+    )}
+    <form method="post" data-confirmer={viewer.actif === 1 ? `Suspendre l’accès de ${viewer.nom} ? Le dossier reste intact.` : undefined}>
+      <input type="hidden" name="action" value={viewer.actif === 1 ? 'suspendre' : 'retablir'} />
+      <button class="btn" type="submit">{viewer.actif === 1 ? 'Suspendre l’accès' : 'Rétablir l’accès'}</button>
+    </form>
+  </div>
+  {retourAcces && <p class={retourAcces[1] ? 'info alerte' : 'info'} role={retourAcces[1] ? 'alert' : 'status'}>{retourAcces[0]}</p>}
   {p.get('cree') === '1' && (
     <p class="info">Viewer créé. {p.get('envoye') === '1' ? 'Le lien de première connexion a été envoyé.' : "L'envoi du lien a échoué : consultez le journal du serveur."}</p>
   )}
@@ -177,7 +227,7 @@ let compteur = 0;
         )}
         <div class="groupe" style="margin: 0">
           <label class="etiquette" for="date_arrete">Date de l'arrêté</label>
-          <input class="champ" id="date_arrete" name="date" type="date" value={dateArrete} />
+          <input class="champ" id="date_arrete" name="date" type="date" value={dateArrete} max={aujourdhui} />
         </div>
         <button class="btn" type="submit">Charger</button>
       </form>
@@ -188,13 +238,13 @@ let compteur = 0;
           <p>Créez d'abord une enveloppe dans l'onglet Enveloppes{portefeuilles.length > 1 && pf ? ` du portefeuille « ${pf.libelle} »` : ''}.</p>
         </>
       ) : (
-        <form method="post">
+        <form method="post" id="form-arrete" data-suit={pointExistant ? '0' : '1'}>
           <input type="hidden" name="action" value="arrete" />
           <input type="hidden" name="pf" value={pf?.id ?? ''} />
           <input type="hidden" name="date" value={dateArrete} />
           {pf && <p class="aide">Portefeuille : <strong>{pf.libelle}</strong> ({libelleType(pf.type)}).</p>}
-          <input type="hidden" name="valeur_init" value={v('valeur_init', valeurProposee)} />
-          {apercu && <input type="hidden" name="perf_vue" value={String(apercu.perfBp ?? 'nc')} />}
+          <input type="hidden" name="valeur_init" value={valeurInit} />
+          {apercu && <input type="hidden" name="vu" value={apercu.empreinte} />}
           <p class="aide">Toutes les valeurs ci-dessous sont celles du dernier arrêté. Modifiez ce qui a changé : la date d'arrêté de chaque enveloppe et de chaque ligne passe au {dateCourte(dateArrete)}. Une enveloppe qui a des lignes vaut la somme de ses lignes.</p>
           {enveloppes.map((e, i) => {
             const siennes = lignes.filter((l) => l.enveloppe_id === e.id);
@@ -239,12 +289,16 @@ let compteur = 0;
 
           <h2>Point du mois</h2>
           <div class="grille">
-            <Champ nom="valeur" label="Valeur du patrimoine (€)" valeur={v('valeur', valeurProposee)} erreur={erreurs.valeur} inputmode="decimal" aide="Proposée : somme des enveloppes. Modifiable." />
-            <Champ nom="verse" label="Versements cumulés nets (apports moins retraits)" valeur={v('verse', verseProposee)} erreur={erreurs.verse} inputmode="decimal" aide={precedent ? `Point précédent : ${euros(precedent.verseCents)} au ${dateCourte(precedent.date)}. Videz le champ ou laissez cette valeur si rien n'a été apporté ni retiré.` : 'Aucun point antérieur : un champ vide vaut 0.'} />
+            <Champ nom="valeur" label="Valeur du patrimoine (€)" valeur={valeurAffichee} erreur={erreurs.valeur} inputmode="decimal" aide="Proposée : somme des enveloppes. Modifiable." />
+            <Champ nom="verse" label="Versements cumulés nets (apports moins retraits)" valeur={v('verse', verseProposee)} erreur={erreurs.verse} inputmode="decimal" aide={precedent ? `Au ${dateCourte(precedent.date)} : valeur ${euros(precedent.valeurCents)}, versements cumulés ${euros(precedent.verseCents)}. Videz le champ ou laissez cette valeur si rien n'a été apporté ni retiré.` : 'Aucun point antérieur : un champ vide vaut 0.'} />
           </div>
+          <p class="aide" id="somme-enveloppes" aria-live="polite"></p>
+          <p class="info alerte" id="a-reverifier" role="status" hidden>Valeurs modifiées : vérifiez de nouveau avant de confirmer.</p>
 
           {apercu && (
-            <>
+            <div id="recap" tabindex="-1">
+              <h2>Récapitulatif avant enregistrement</h2>
+              {apercu.modifie && <p class="info alerte" role="alert">Les valeurs avaient changé depuis la vérification : rien n’a été enregistré. Relisez ce récapitulatif, puis confirmez.</p>}
               <dl class="def">
                 <div><dt>Valeur du point</dt><dd class="num">{euros(apercu.valeurCents)}</dd></div>
                 <div><dt>Versements cumulés nets</dt><dd class="num">{euros(apercu.verseCents)}{apercu.precedent && apercu.verseCents === apercu.precedent.verseCents ? ' (inchangés)' : ''}</dd></div>
@@ -253,9 +307,15 @@ let compteur = 0;
                   <dd class={`num ${apercu.forte ? 'perime' : ''}`}>{apercu.perfBp === null ? 'Non calculable : aucun point antérieur.' : `${signe(apercu.perfBp)}, depuis le point du ${dateCourte(apercu.precedent!.date)}`}</dd>
                 </div>
               </dl>
-              {apercu.forte && <p class="info alerte">Variation supérieure à 20 % en un mois. Si elle est réelle, confirmez ; sinon, corrigez la valeur ou les versements.</p>}
+              {apercu.forte && (
+                <p class="info alerte" role="alert">
+                  {apercu.variation
+                    ? `Le patrimoine passe de ${euros(apercu.variation.avantCents)} à ${euros(apercu.valeurCents)} (${signe(apercu.variation.bp)}). Vérifiez qu’il n’y a pas une erreur de saisie.`
+                    : 'Variation supérieure à 20 % en un mois. Si elle est réelle, confirmez ; sinon, corrigez la valeur ou les versements.'}
+                </p>
+              )}
               {apercu.remplace && <p class="info">Un point existe déjà à cette date : il sera remplacé.</p>}
-            </>
+            </div>
           )}
           <div class="actions">
             {apercu ? (
@@ -282,7 +342,7 @@ let compteur = 0;
               {portefeuilles.map((x, i) => (
                 <tr>
                   <Cellule nom={`r${i}_libelle`} label="Libellé" valeur={v(`r${i}_libelle`, x.libelle)} erreur={erreurs[`r${i}_libelle`]} />
-                  <Cellule nom={`r${i}_type`} label="Type" options={TYPES_PF} valeur={v(`r${i}_type`, x.type)} erreur={erreurs[`r${i}_type`]} />
+                  <Cellule nom={`r${i}_type`} label="Type" options={typesAvec(x.type)} valeur={v(`r${i}_type`, x.type)} erreur={erreurs[`r${i}_type`]} />
                   <Cellule nom={`r${i}_ordre`} label="Ordre" num valeur={v(`r${i}_ordre`, x.ordre)} erreur={erreurs[`r${i}_ordre`]} />
                   <td>{x.archive ? 'Archivé' : 'Actif'}<input type="hidden" name={`r${i}_id`} value={x.id} /></td>
                 </tr>
@@ -304,7 +364,7 @@ let compteur = 0;
                     <td>{x.libelle}{x.archive ? ' (archivé)' : ''}</td>
                     <td class="num">
                       <form method="post" style="display:inline"><input type="hidden" name="action" value={x.archive ? 'pf_desarchiver' : 'pf_archiver'} /><input type="hidden" name="id" value={x.id} /><button class="btn" type="submit">{x.archive ? 'Désarchiver' : 'Archiver'}</button></form>
-                      <form method="post" style="display:inline"><input type="hidden" name="action" value="pf_suppr" /><input type="hidden" name="id" value={x.id} /><button class="btn" type="submit">Supprimer</button></form>
+                      <form method="post" style="display:inline" data-confirmer={`Supprimer le portefeuille « ${x.libelle} » ?`}><input type="hidden" name="action" value="pf_suppr" /><input type="hidden" name="id" value={x.id} /><button class="btn" type="submit">Supprimer</button></form>
                     </td>
                   </tr>
                 ))}
@@ -353,7 +413,7 @@ let compteur = 0;
   )}
 
   {onglet === 'enveloppes' && (
-    <form method="post">
+    <form method="post" data-confirmer-cases="Supprimer ces enveloppes et leurs lignes">
       <input type="hidden" name="action" value="enveloppes" />
       <input type="hidden" name="pf" value={pf?.id ?? ''} />
       <input type="hidden" name="n" value={enveloppes.length + 1} />
@@ -372,7 +432,7 @@ let compteur = 0;
                 <Cellule nom={`r${i}_arrete`} label="Arrêté le" type="date" valeur={v(`r${i}_arrete`, e?.arrete_le)} erreur={erreurs[`r${i}_arrete`]} />
                 <td>
                   <input type="hidden" name={`r${i}_id`} value={e?.id ?? ''} />
-                  {e && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label="Supprimer" />}
+                  {e && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Supprimer ${e.libelle}`} data-libelle={e.libelle} />}
                 </td>
               </tr>
             ))}
@@ -387,7 +447,7 @@ let compteur = 0;
     enveloppes.length === 0 ? (
       <p>Créez d'abord une enveloppe dans l'onglet Enveloppes{portefeuilles.length > 1 && pf ? ` du portefeuille « ${pf.libelle} »` : ''}.</p>
     ) : (
-      <form method="post">
+      <form method="post" data-confirmer-cases="Supprimer ces lignes">
         <input type="hidden" name="action" value="lignes" />
 <input type="hidden" name="pf" value={pf?.id ?? ''} />
         <input type="hidden" name="n" value={lignes.length + enveloppes.length} />
@@ -413,7 +473,7 @@ let compteur = 0;
                           <td>
                             <input type="hidden" name={`r${i}_env`} value={e.id} />
                             <input type="hidden" name={`r${i}_id`} value={l?.id ?? ''} />
-                            {l && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label="Supprimer" />}
+                            {l && <input type="checkbox" name={`r${i}_suppr`} value="1" checked={v(`r${i}_suppr`) === '1'} aria-label={`Supprimer ${l.libelle}`} data-libelle={l.libelle} />}
                           </td>
                         </tr>
                       );
@@ -506,7 +566,7 @@ let compteur = 0;
           <div class="grille">
             <Champ nom="date" label="Date du point" type="date" valeur={v('date')} erreur={erreurs.date} requis />
             <Champ nom="valeur" label="Valeur du patrimoine (€)" valeur={v('valeur')} erreur={erreurs.valeur} inputmode="decimal" requis />
-            <Champ nom="verse" label="Versements cumulés nets (apports moins retraits)" valeur={v('verse', formEuros(points[0]?.versements_cumules_cents))} erreur={erreurs.verse} inputmode="decimal" aide={points[0] ? `Dernier point : ${euros(points[0].versements_cumules_cents)} au ${dateCourte(points[0].date)}. Laissez cette valeur, ou videz le champ, si aucun apport ni retrait depuis. Un point à une date déjà saisie la remplace.` : 'Aucun point antérieur : un champ vide vaut 0. Un point à une date déjà saisie la remplace.'} />
+            <Champ nom="verse" label="Versements cumulés nets (apports moins retraits)" valeur={v('verse', formEuros(points[0]?.versements_cumules_cents))} erreur={erreurs.verse} inputmode="decimal" aide={points[0] ? `Dernier point, au ${dateCourte(points[0].date)} : valeur ${euros(points[0].valeur_cents)}, versements cumulés ${euros(points[0].versements_cumules_cents)}. Laissez cette valeur, ou videz le champ, si aucun apport ni retrait depuis. Un point à une date déjà saisie la remplace.` : 'Aucun point antérieur : un champ vide vaut 0. Un point à une date déjà saisie la remplace.'} />
           </div>
           <div class="actions"><button class="btn-plein" type="submit">Vérifier le point</button></div>
         </form>
@@ -535,7 +595,7 @@ let compteur = 0;
                   {perfs.get(pt.id) == null ? '—' : signeBp(perfs.get(pt.id)!)}{perfForte(perfs.get(pt.id) ?? null) ? ' (variation forte)' : ''}
                 </td>
                 <td class="num">
-                  <form method="post"><input type="hidden" name="action" value="suppr_point" /><input type="hidden" name="pf" value={pf?.id ?? ''} /><input type="hidden" name="id" value={pt.id} /><button class="btn" type="submit">Supprimer</button></form>
+                  <form method="post" data-confirmer={`Supprimer le point du ${dateCourte(pt.date)} (${euros(pt.valeur_cents)}) ? La courbe et les performances seront recalculées.`}><input type="hidden" name="action" value="suppr_point" /><input type="hidden" name="pf" value={pf?.id ?? ''} /><input type="hidden" name="id" value={pt.id} /><button class="btn" type="submit">Supprimer</button></form>
                 </td>
               </tr>
             ))}
@@ -592,7 +652,7 @@ let compteur = 0;
                 <td class="num">{m.montant_cents === null ? '—' : euros(m.montant_cents)}</td>
                 <td>{nomStatut(m.statut)}{m.en_cours ? ' · en cours' : ''}</td><td class="num">{m.etape}/3</td>
                 <td class="num">
-                  <form method="post"><input type="hidden" name="action" value="suppr_mouvement" /><input type="hidden" name="id" value={m.id} /><button class="btn" type="submit">Supprimer</button></form>
+                  <form method="post" data-confirmer={`Supprimer le mouvement « ${m.libelle} » du ${dateCourte(m.date)} ?`}><input type="hidden" name="action" value="suppr_mouvement" /><input type="hidden" name="id" value={m.id} /><button class="btn" type="submit">Supprimer</button></form>
                 </td>
               </tr>
             ))}
@@ -610,7 +670,7 @@ let compteur = 0;
           <div class="groupe">
             <label class="etiquette" for="periode">Trimestre concerné *</label>
             <select class="champ" id="periode" name="periode" required>
-              {TRIMESTRES.map((k) => <option value={k}>{libelleTrimestre(k)}{documents.some((d) => d.trimestre === k) ? ' (déjà déposé : sera remplacé)' : ''}</option>)}
+              {TRIMESTRES.map((k) => <option value={k} selected={k === TRIMESTRE_CLOS}>{libelleTrimestre(k)}{documents.some((d) => d.trimestre === k) ? ' (déjà déposé : sera remplacé)' : ''}</option>)}
             </select>
           </div>
           <div class="groupe">
@@ -657,7 +717,7 @@ let compteur = 0;
                 <tr>
                   <td>{dateCourte(d.date)}</td>
                   <td>{d.cle_fichier ? <a href={`/fichiers/document/${encodeURIComponent(d.id)}`}>{d.titre}</a> : d.titre}</td>
-                  <td>{d.trimestre ? 'Rapport trimestriel' : (CATEGORIES_DOC.find(([k]) => k === d.categorie)?.[1] ?? d.categorie)}</td>
+                  <td>{d.trimestre ? 'Rapport trimestriel' : nomCategorie(d.categorie)}</td>
                   <td>
                     {d.trimestre ? <span class="aide">Tout le dossier</span> : <form method="post" action={`/gestionnaire/fichiers/rattacher/${encodeURIComponent(d.id)}`} class="actions" style="margin: 0">
                       <select class="champ" name="portefeuille_id" aria-label={`Portefeuille concerné par « ${d.titre} »`} style="min-width: 10rem">
@@ -671,7 +731,7 @@ let compteur = 0;
                     </form>}
                   </td>
                   <td class="num">
-                    <form method="post" action={`/gestionnaire/fichiers/supprimer/${encodeURIComponent(d.id)}`}><button class="btn" type="submit">Retirer</button></form>
+                    <form method="post" action={`/gestionnaire/fichiers/supprimer/${encodeURIComponent(d.id)}`} data-confirmer={`Retirer le document « ${d.titre} » ? Le client ne pourra plus le télécharger.`}><button class="btn" type="submit">Retirer</button></form>
                   </td>
                 </tr>
               ))}
@@ -680,5 +740,59 @@ let compteur = 0;
         </div>
       )}
     </>
+  )}
+  {onglet === 'arrete' && (
+    <script is:inline nonce={Astro.locals.nonce}>
+      // Nouvel arrêté : total en direct, récapitulatif retiré dès qu'une valeur change, et amené à l'écran quand il apparaît.
+      (function () {
+        var form = document.getElementById('form-arrete');
+        if (!form) return;
+        var recap = document.getElementById('recap');
+        var valeur = form.elements.namedItem('valeur');
+        var init = form.elements.namedItem('valeur_init');
+        var auto = init.value;
+        var euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+        function lire(s) {
+          var t = s.replace(/[\s\u00a0\u202f€]/g, '').replace(',', '.');
+          return /^-?\d+(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : null;
+        }
+        function somme() {
+          var total = 0;
+          var champs = form.querySelectorAll('input[name$="_valo"]');
+          for (var i = 0; i < champs.length; i++) {
+            var c = lire(champs[i].value);
+            if (c === null) return null;
+            total += c;
+          }
+          return total;
+        }
+        function afficher() {
+          var s = somme();
+          document.getElementById('somme-enveloppes').textContent =
+            s === null ? 'Somme des enveloppes : une valeur est illisible.' : 'Somme des enveloppes : ' + euros.format(s / 100);
+          if (s !== null && form.getAttribute('data-suit') === '1' && (valeur.value === auto || valeur.value === '')) {
+            auto = (s / 100).toFixed(2).replace('.', ',');
+            valeur.value = auto;
+            init.value = auto;
+          }
+        }
+        form.addEventListener('input', function () {
+          afficher();
+          if (!recap || recap.hidden) return;
+          recap.hidden = true;
+          document.getElementById('a-reverifier').hidden = false;
+          var b = form.querySelector('button[name="confirmer"]');
+          if (b) {
+            b.removeAttribute('name');
+            b.textContent = 'Vérifier l’arrêté';
+          }
+        });
+        afficher();
+        if (recap) {
+          recap.scrollIntoView({ block: 'center' });
+          recap.focus({ preventScroll: true });
+        }
+      })();
+    </script>
   )}
 </Gestion>
