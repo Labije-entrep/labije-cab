@@ -1,0 +1,111 @@
+---
+export const prerender = false;
+// Le suivi d'un trimestre, tous clients : arrêté saisi, rapport publié, client prévenu, rapport lu. Et le journal des remises.
+import Gestion from '../../layouts/Gestion.astro';
+import { contexte, viewerDuTenant, texte } from '../../lib/gestion';
+import { dateCourte } from '../../lib/format';
+import { origineDeLEspace } from '../../lib/adresses';
+import { cleTrimestre, dernierTrimestreClos, libelleTrimestre, lireTrimestre, trimestresProposes } from '../../lib/trimestre';
+import { journalRemises, prevenirClient, remisesDuViewer, suiviTrimestre } from '../../lib/rapport';
+
+const c = contexte(Astro);
+if (c instanceof Response) return c;
+const { db, tenant } = c;
+const valide = (v: string | null): string | null => {
+  const l = lireTrimestre(v);
+  return l ? cleTrimestre(l.annee, l.trimestre) : null;
+};
+let trimestre = valide(Astro.url.searchParams.get('periode')) ?? dernierTrimestreClos(new Date());
+
+if (Astro.request.method === 'POST') {
+  const f = await Astro.request.formData();
+  trimestre = valide(texte(f.get('periode'), 10)) ?? trimestre;
+  const viewer = await viewerDuTenant(db, tenant.id, texte(f.get('viewer'), 64));
+  if (!viewer) return new Response('Client introuvable', { status: 404 });
+  const remise = (await remisesDuViewer(db, viewer.id)).find((r) => r.id === texte(f.get('remise'), 64));
+  if (!remise?.trimestre) return new Response('Introuvable.', { status: 404 });
+  const envoye = await prevenirClient(Astro.locals, `${origineDeLEspace(tenant, Astro.url)}/connexion`, tenant, viewer, { id: remise.id, trimestre: remise.trimestre });
+  return Astro.redirect(`/gestionnaire/trimestre?periode=${trimestre}&courriel=${envoye ? 'envoye' : 'echec'}`, 303);
+}
+
+const lignes = await suiviTrimestre(db, tenant.id, trimestre);
+const journal = await journalRemises(db, tenant.id);
+const publies = lignes.filter((l) => l.remise).length;
+const sansArrete = lignes.filter((l) => !l.remise && !l.arrete).length;
+const courriel = Astro.url.searchParams.get('courriel');
+const dossier = (id: string, suite: string) => `/gestionnaire/viewers/${encodeURIComponent(id)}${suite}`;
+const lectureSeule = c.utilisateur.role === 'lecture';
+---
+<Gestion titre="Rapports trimestriels">
+  <p><a href="/gestionnaire/clients">← Clients</a></p>
+  <h1>Rapports trimestriels</h1>
+  {courriel === 'envoye' && <p class="info" role="status">Le client a été prévenu.</p>}
+  {courriel === 'echec' && <p class="info alerte" role="alert">L’e-mail n’est pas parti (accès suspendu, ou envoi refusé).</p>}
+
+  <form method="get" class="actions periode">
+    <label class="etiquette" for="periode">Trimestre</label>
+    <select class="champ" id="periode" name="periode">
+      {trimestresProposes(new Date()).map((k) => <option value={k} selected={k === trimestre}>{libelleTrimestre(k)}</option>)}
+    </select>
+    <button class="btn" type="submit">Afficher</button>
+  </form>
+  <p><strong>{publies} sur {lignes.length}</strong> publiés pour le {libelleTrimestre(trimestre)}{sansArrete > 0 ? `, ${sansArrete} sans arrêté dans le trimestre` : ''}.</p>
+
+  {lignes.length === 0 ? <p class="aide">Aucun client.</p> : (
+    <div class="defile">
+      <table class="table">
+        <thead><tr><th>Client</th><th>Arrêté du trimestre</th><th>Rapport</th><th>Client prévenu</th><th>Ouvert par le client</th><th></th></tr></thead>
+        <tbody>
+          {lignes.map((l) => (
+            <tr>
+              <td><a href={dossier(l.id, '?onglet=rapports')}>{l.nom}</a></td>
+              <td>{l.arrete ? dateCourte(l.arrete) : <a class="perime" href={dossier(l.id, '?onglet=arrete')}>à saisir</a>}</td>
+              <td>{l.remise ? `Publié le ${dateCourte(l.remise.publie_le)}` : l.brouillon ? 'Brouillon' : 'À préparer'}</td>
+              <td>{l.remise?.prevenu_le ? dateCourte(l.remise.prevenu_le) : '—'}</td>
+              <td>{l.luLe ? dateCourte(l.luLe) : '—'}</td>
+              <td>
+                {!l.remise && <a class="btn" href={dossier(l.id, `/rapport?periode=${trimestre}`)}>Préparer</a>}
+                {l.remise && !l.remise.prevenu_le && l.actif === 1 && !lectureSeule && (
+                  <form method="post" data-confirmer={`Envoyer à ${l.nom} l’annonce de son rapport ?`}>
+                    <input type="hidden" name="periode" value={trimestre} />
+                    <input type="hidden" name="viewer" value={l.id} />
+                    <input type="hidden" name="remise" value={l.remise.id} />
+                    <button class="btn" type="submit">Prévenir</button>
+                  </form>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+
+  <h2>Journal des rapports remis</h2>
+  {journal.length === 0 ? <p class="aide">Aucun rapport remis pour l’instant.</p> : (
+    <div class="defile">
+      <table class="table">
+        <thead><tr><th>Publié le</th><th>Quoi</th><th>À qui</th><th>Origine</th><th>Prévenu le</th></tr></thead>
+        <tbody>
+          {journal.map((r) => (
+            <tr>
+              <td>{dateCourte(r.publie_le)}</td>
+              <td>{r.titre}</td>
+              <td>{r.nom} <span class="aide">{r.destinataire}</span></td>
+              <td>{r.origine === 'genere' ? 'Fabriqué ici' : 'PDF déposé'}</td>
+              <td>{r.prevenu_le ? dateCourte(r.prevenu_le) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Gestion>
+
+<style>
+  .periode { align-items: center; margin-bottom: 1rem; }
+  .periode .etiquette { margin: 0; }
+  .periode select { width: auto; min-width: 14rem; }
+  .periode button { margin: 0; }
+  h2 { margin-top: 2.5rem; }
+</style>

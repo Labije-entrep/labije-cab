@@ -155,7 +155,7 @@ const manquants = onglet === 'listes' ? marqueursManquants(valeursListe, listeId
 const nbActives = valeursListe.filter((x) => x.actif === 1).length;
 const saisisSeuils = onglet === 'seuils' ? await seuilsSaisis(db, tenant.id) : {};
 const membres = onglet === 'membres' ? await membresAdmin(db, tenant.id) : [];
-const identite = onglet === 'identite' ? await identiteDe(db, tenant.id) : { nom_affiche: '', theme: '' };
+const identite = onglet === 'identite' ? await identiteDe(db, tenant.id) : { nom_affiche: '', theme: '', conseiller_nom: '', conseiller_telephone: '', conseiller_email: '' };
 const perso = onglet === 'identite' ? await personnalisationDe(db, tenant.id) : { accent: null, police: 'classique', taille: 'standard', forme: 'anguleux' };
 const logo = onglet === 'identite' ? await urlLogoCabinet(db, tenant.id) : null;
 const symboles = onglet === 'cours' ? await symbolesReglage(db, tenant.id) : { symboles: [], personnalise: false };
@@ -425,6 +425,13 @@ const themeActuel = identiteThemeValide;
       <form method="post" style="max-width: 36rem">
         <input type="hidden" name="action" value="identite" />
         <Champ nom="nom_affiche" label="Nom affiché" valeur={v('nom_affiche', identite.nom_affiche)} erreur={erreurs.nom_affiche} aide={`Sur le site, dans les titres et l’espace client. Vide : « ${tenant.nom} ».`} />
+        <fieldset class="themes">
+          <legend class="etiquette">Votre conseiller, montré à vos clients</legend>
+          <p class="aide">Affiché sur l’accueil de l’espace client et dans les rapports trimestriels. Un champ vide n’est pas montré.</p>
+          <Champ nom="conseiller_nom" label="Prénom et nom" valeur={v('conseiller_nom', identite.conseiller_nom)} />
+          <Champ nom="conseiller_telephone" label="Téléphone" valeur={v('conseiller_telephone', identite.conseiller_telephone)} aide="Vide : le téléphone de la page Contact du site." />
+          <Champ nom="conseiller_email" label="E-mail" valeur={v('conseiller_email', identite.conseiller_email)} erreur={erreurs.conseiller_email} />
+        </fieldset>
         <fieldset class="themes">
           <legend class="etiquette">Thème</legend>
           {erreurs.theme && <p class="erreur">{erreurs.theme}</p>}

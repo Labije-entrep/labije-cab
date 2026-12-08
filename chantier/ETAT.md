@@ -433,3 +433,14 @@ des blocs `:root[data-cabinet-theme]`.
 - Migration `0023`, à appliquer au prochain déploiement.
 
 - **Vérifié** : `npm test` (312), `npm run check` (0 erreur), `npm run build`, migration `0023` sur une base locale déjà remplie, écrans à 1440 et 375 px. **Non vérifié** : dépôt réel d’un PDF à l’écran, message sans stockage de fichiers, rôles `collaborateur` et `lecture` à l’écran.
+
+## Recette gérant, lot 5 : rapport trimestriel et espace client (08/12/2026)
+
+- Rapport trimestriel fabriqué par l’outil (`src/lib/rapport.ts`, `rapport-pdf.ts`, dépendance `pdf-lib`) : chiffres tirés des arrêtés, mot libre du conseiller, relecture d’un brouillon marqué, publication de ce qui a été montré seulement. Le dépôt d’un PDF personnel reste possible. Un PDF fabriqué est conservé en base : il ne change plus, et il se lit même sans stockage de fichiers.
+- Performance du trimestre, de l’année et depuis l’origine, nette des frais prélevés sur les avoirs (calcul inchangé). Pas d’indice de référence : les cours en base ne donnent pas de valeur fiable en début de période.
+- Suivi du trimestre (`/gestionnaire/trimestre`) et journal des remises ; e-mail « rapport disponible » coché par défaut, avec aperçu.
+- Espace client : accueil réordonné, « Mes rapports » et « Ma stratégie » séparées, courbe et supports à la largeur du téléphone, blocs sans données masqués, conseiller (Réglages > Identité).
+- La répartition par classe est conservée à chaque arrêté (`repartition_arretee`) : le rapport prend celle de son trimestre ou l’omet. Un arrêté saisi pour une date antérieure aux valeurs en base complète l’historique sans les modifier. L’écart à la cible se dit en points.
+- Migrations `0024` et `0025`, à appliquer au prochain déploiement.
+
+- **Vérifié** : `npm test` (322), `npm run check` (0 erreur), `npm run build`, migrations `0024` et `0025` sur une base locale déjà remplie, PDF rendu en image (client simple et client chargé), écrans à 1440 et 375 px. **Non vérifié** : envoi réel d’e-mail, PDF ouvert dans Acrobat, Chrome ou un vrai téléphone, rôles `collaborateur` et `lecture` à l’écran, espace d’un client sans données à l’écran, dépôt réel d’un PDF.

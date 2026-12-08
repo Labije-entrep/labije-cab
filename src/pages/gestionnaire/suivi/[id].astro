@@ -4,7 +4,7 @@ import Gestion from '../../../layouts/Gestion.astro';
 import { envDe } from '../../../lib/mail';
 import { arretesPerimes, ecartsHorsSeuil, panneauPortail } from '../../../lib/fiche';
 import { classesAvecEcartOuvert } from '../../../lib/passerelle';
-import { dateLongue, euros, pourcent } from '../../../lib/format';
+import { dateLongue, euros, points as enPoints, pourcent } from '../../../lib/format';
 import { signeBp, teinte } from '../../../lib/espace';
 import { CABINET_ECRIT, aLeRole } from '../../../lib/roles';
 
@@ -143,7 +143,7 @@ const retour = MESSAGES[Astro.url.searchParams.get('pm') ?? ''] ?? null;
                           </span>
                           <span class={`portail-chiffres${hors ? ' hors' : ''}`}>
                             {pourcent(c.partBp)}
-                            {c.ecartBp !== null && <span class="portail-ecart">{signeBp(c.ecartBp)}</span>}
+                            {c.ecartBp !== null && <span class="portail-ecart">{enPoints(c.ecartBp)}</span>}
                           </span>
                         </div>
                       );

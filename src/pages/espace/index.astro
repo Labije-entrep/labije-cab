@@ -3,14 +3,16 @@ import Viewer from '../../layouts/Viewer.astro';
 import Courbe from '../../components/espace/Courbe.astro';
 import Selecteur from '../../components/espace/Selecteur.astro';
 import {
-  ciblesDuViewer, enveloppesDuViewer, ficheDuViewer, lignesDesEnveloppes,
+  ciblesDuViewer, documentsDuViewer, enveloppesDuViewer, ficheDuViewer, lignesDesEnveloppes,
   mouvementsDuViewer, pointsDuViewer, portefeuillesDuViewer,
 } from '../../lib/db';
-import { dateLongue, euros, pourcent } from '../../lib/format';
+import { dateCourte, dateLongue, euros, moisAn, points as enPoints, pourcent } from '../../lib/format';
 import { envDe } from '../../lib/mail';
 import { libellesDe } from '../../lib/listes';
+import { conseillerDe } from '../../lib/rapport';
+import { debutTrimestre, finTrimestre, libelleTrimestre, trimestreDe } from '../../lib/trimestre';
 import {
-  arrete, choixPortefeuille, courbe as calculerCourbe, indicateurs, journaliser, plusAncien,
+  arrete, choixPortefeuille, courbe as calculerCourbe, indicateurs, journaliser, performances, plusAncien,
   pointsConsolides, repartition, signe, signeBp, teinte,
 } from '../../lib/espace';
 
@@ -23,13 +25,15 @@ await journaliser(DB, u.id, Astro.url.pathname);
 const portefeuilles = await portefeuillesDuViewer(DB, tenant.id, u.id);
 const choix = choixPortefeuille(portefeuilles, Astro.url.searchParams.get('p'));
 const pf = choix.portefeuille?.id ?? null;
-const [fiche, enveloppes, cibles, pointsBruts, mouvements] = await Promise.all([
+const [fiche, enveloppes, cibles, pointsBruts, mouvements, documents, conseiller] = await Promise.all([
   ficheDuViewer(DB, tenant.id, u.id),
   enveloppesDuViewer(DB, tenant.id, u.id, pf),
   // Les cibles se définissent par portefeuille : rien à lire sur « Tout » quand il y en a plusieurs.
   choix.consolide ? Promise.resolve([]) : ciblesDuViewer(DB, tenant.id, u.id, pf),
   pointsDuViewer(DB, tenant.id, u.id, pf),
   mouvementsDuViewer(DB, u.id),
+  documentsDuViewer(DB, u.id),
+  conseillerDe(DB, tenant.id),
 ]);
 const points = pointsConsolides(pointsBruts);
 const lignes = await lignesDesEnveloppes(DB, enveloppes.map((e) => e.id));
@@ -38,113 +42,169 @@ const ind = indicateurs(points, enveloppes, lignes);
 const classes = repartition(lignes, cibles);
 const nomClasse = (await libellesDe(DB, tenant.id, 'classe_actif')).lire;
 const nomStatut = (await libellesDe(DB, tenant.id, 'statut_mouvement')).lire;
-const courbe = calculerCourbe(points);
+const large = calculerCourbe(points);
+const etroite = calculerCourbe(points, 'etroite');
 const enCours = mouvements.filter((m) => m.en_cours === 1).slice(0, 3);
 // La plus ancienne date, jamais la plus récente : un portefeuille n'est à jour que si tout l'est.
-const dateArrete = plusAncien([...enveloppes.map((e) => e.arrete_le), ...lignes.map((l) => l.arrete_le)]);
-const synchro = plusAncien([
+const dateArrete = plusAncien([
   ...lignes.map((l) => l.arrete_le),
   ...enveloppes.map((e) => e.arrete_le),
   ...(points.length ? [points[points.length - 1].date] : []),
 ]);
 const totalLignes = classes.reduce((s, c) => s + c.montant, 0);
----
-<Viewer titre="Tableau de bord">
-  <Selecteur portefeuilles={portefeuilles} choisi={pf} afficher={choix.selecteur} />
-  <div class="esp-entete">
-    <div>
-      <span class="etiquette">{fiche?.mandat_ref ? `Mandat ${fiche.mandat_ref}` : 'Mandat'}</span>
-      <h1>Bonjour, {u.nom}</h1>
-    </div>
-    <div class="droite">
-      <span class="etiquette">Arrêté au</span>
-      <span class="num">{dateArrete ? arrete(dateArrete) : '—'}</span>
-    </div>
-  </div>
 
-  <div class="kpis">
-    <div class="kpi">
-      <span class="etiquette">Valorisation totale</span>
-      <span class="chiffre">{euros(ind.totalCents)}</span>
-    </div>
-    <div class="kpi">
-      <span class="etiquette">Performance {ind.annee ?? "de l'année"}, pondérée par le temps</span>
-      <span class={`chiffre ${teinte(ind.perfBp)}`}>{ind.perfBp === null ? '—' : signeBp(ind.perfBp)}</span>
-      <span class="sec" style="font-size: 0.8125rem;">hors honoraires de conseil</span>
-    </div>
-    <div class="kpi">
-      <span class="etiquette">Plus-value latente</span>
-      <span class={`chiffre ${teinte(ind.pvCents)}`}>{signe(ind.pvCents)}</span>
-    </div>
-    <div class="kpi">
-      <span class="etiquette">Versements nets de l'année</span>
-      <span class={`chiffre ${teinte(ind.versementsCents)}`}>{ind.versementsCents === null ? '—' : signe(ind.versementsCents)}</span>
-    </div>
+// Performances au dernier arrêté : année civile, trimestre de cet arrêté, depuis l'origine.
+const dernierPoint = points.length ? points[points.length - 1] : null;
+const trimestrePoint = dernierPoint ? trimestreDe(new Date(`${dernierPoint.date.slice(0, 10)}T00:00:00Z`)) : null;
+const perf = dernierPoint && trimestrePoint ? performances(points, debutTrimestre(trimestrePoint)!, dernierPoint.date) : null;
+const annee = dernierPoint?.date.slice(0, 4) ?? '';
+const libelleAnnee = perf?.annee.du && perf.annee.du >= `${annee}-01-01` ? `Depuis le ${dateCourte(perf.annee.du)}` : `Depuis le 1ᵉʳ janvier ${annee}`;
+const libellePeriode = trimestrePoint && dernierPoint
+  ? `${libelleTrimestre(trimestrePoint)}${dernierPoint.date.slice(0, 10) === finTrimestre(trimestrePoint) ? '' : ` (au ${dateCourte(dernierPoint.date)})`}`
+  : '';
+
+const rapport = documents.filter((d) => d.trimestre && d.cle_fichier).sort((a, b) => (b.trimestre ?? '').localeCompare(a.trimestre ?? ''))[0] ?? null;
+const prochaineFin = finTrimestre(trimestreDe(new Date()))!;
+const suite = pf ? `?p=${encodeURIComponent(pf)}` : '';
+const nouveau = !perf || perf.origine.bp === null;
+---
+<Viewer titre="Accueil">
+  <div class="accueil-titre">
+    <h1>Bonjour, {u.nom}</h1>
+    {fiche?.mandat_ref && <span class="etiquette">Mandat {fiche.mandat_ref}</span>}
   </div>
+  <Selecteur portefeuilles={portefeuilles} choisi={pf} afficher={choix.selecteur} />
+
+  <section class="tete" aria-label="L'essentiel">
+    <div class="tete-valeur">
+      <span class="etiquette">Valeur de votre patrimoine</span>
+      <span class="chiffre">{euros(ind.totalCents)}</span>
+      {dateArrete && <span class="sec petit">Valeurs arrêtées au {arrete(dateArrete)}</span>}
+    </div>
+    {perf?.annee.bp != null && (
+      <div class="tete-perf">
+        <span class="etiquette">{libelleAnnee}, nette de frais</span>
+        <span class={`chiffre ${teinte(perf.annee.bp)}`}>{signeBp(perf.annee.bp)}</span>
+        <span class="sec petit">
+          {perf.trimestre.bp !== null && <>{libellePeriode} : <span class={teinte(perf.trimestre.bp)}>{signeBp(perf.trimestre.bp)}</span><br /></>}
+          {perf.origine.bp !== null && perf.origine.du && <>Depuis {moisAn(perf.origine.du)} : <span class={teinte(perf.origine.bp)}>{signeBp(perf.origine.bp)}</span></>}
+        </span>
+      </div>
+    )}
+  </section>
+
+  <section class="carte-rapport" aria-label="Rapport trimestriel">
+    {rapport ? (
+      <>
+        <div>
+          <strong>Votre rapport du {libelleTrimestre(rapport.trimestre ?? '')}</strong>
+          <span class="sec petit">Mis en ligne le {dateCourte((rapport.envoye_le ?? rapport.date).slice(0, 10))}</span>
+        </div>
+        <a class="btn-plein" href={`/fichiers/document/${encodeURIComponent(rapport.id)}`}>Lire le rapport (PDF)</a>
+      </>
+    ) : (
+      <div>
+        <strong>Votre premier rapport trimestriel apparaîtra ici</strong>
+        <span class="sec petit">Après le {dateLongue(prochaineFin)}.</span>
+      </div>
+    )}
+  </section>
+
+  {nouveau && <p class="aide">Votre suivi commence : la performance et la courbe apparaîtront au prochain arrêté.</p>}
+  {perf?.annee.bp != null && (
+    <details class="methode">
+      <summary>Comment la performance est calculée</summary>
+      <p>Elle mesure l'évolution de la valeur d'un arrêté à l'autre, sans compter vos versements ni vos retraits (méthode « pondérée par le temps »). Elle est nette des frais et honoraires prélevés sur vos avoirs.</p>
+    </details>
+  )}
+
+  {(ind.pvConnue || ind.versementsCents !== null) && (
+    <div class="kpis deux">
+      {ind.pvConnue && (
+        <div class="kpi">
+          <span class="etiquette">Plus-value latente</span>
+          <span class={`chiffre ${teinte(ind.pvCents)}`}>{signe(ind.pvCents)}</span>
+        </div>
+      )}
+      {ind.versementsCents !== null && (
+        <div class="kpi">
+          <span class="etiquette">Versements nets de l'année</span>
+          <span class="chiffre">{signe(ind.versementsCents)}</span>
+        </div>
+      )}
+    </div>
+  )}
 
   <div class="tb">
     <div>
-      <section class="bloc">
-        <span class="etiquette">Évolution</span>
-        {ind.perfOrigineBp !== null && (
-          <p class="aide">
-            Depuis l'origine : <span class={teinte(ind.perfOrigineBp)}>{signeBp(ind.perfOrigineBp)}</span>, hors versements
-          </p>
-        )}
-        <Courbe courbe={courbe} />
-      </section>
+      {large && (
+        <section class="bloc">
+          <span class="etiquette">Évolution</span>
+          <Courbe large={large} etroite={etroite} />
+        </section>
+      )}
 
-      <section class="bloc">
-        <span class="etiquette">Répartition</span>
-        {totalLignes > 0 && (
+      {totalLignes > 0 && (
+        <section class="bloc">
+          <span class="etiquette">Répartition</span>
           <div class="barre" role="img" aria-label="Répartition par classe d'actifs">
             {classes.filter((c) => c.montant > 0).map((c) => (
               <span style={`flex: ${c.montant} 1 0; background: ${c.couleur};`} title={nomClasse(c.classe)}></span>
             ))}
           </div>
-        )}
-        <div class="defile">
-          <table class="table table-large">
+          <table class="table table-repartition">
             <thead>
-              <tr><th>Classe</th><th class="num">Montant</th><th class="num">Part</th>{!choix.consolide && <><th class="num">Cible</th><th class="num">Écart</th></>}</tr>
+              <tr><th>Classe</th><th class="num col-montant">Montant</th><th class="num">Part</th>{!choix.consolide && cibles.length > 0 && <><th class="num">Cible</th><th class="num">Écart</th></>}</tr>
             </thead>
             <tbody>
               {classes.map((c) => (
                 <tr>
                   <td><span class="pastille" style={`background: ${c.couleur};`}></span>{nomClasse(c.classe)}</td>
-                  <td class="num">{euros(c.montant)}</td>
+                  <td class="num col-montant">{euros(c.montant)}</td>
                   <td class="num">{pourcent(c.partBp)}</td>
-                  {!choix.consolide && (
+                  {!choix.consolide && cibles.length > 0 && (
                     <>
                       <td class="num">{c.cibleBp === null ? '—' : pourcent(c.cibleBp)}</td>
-                      <td class={`num ${c.ecartBp !== null && c.ecartBp > 0 ? 'laiton' : 'sec'}`}>{c.ecartBp === null ? '—' : signeBp(c.ecartBp)}</td>
+                      <td class={`num ${c.ecartBp !== null && c.ecartBp > 0 ? 'laiton' : 'sec'}`}>{c.ecartBp === null ? '—' : enPoints(c.ecartBp)}</td>
                     </>
                   )}
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-        {choix.consolide && <p class="aide">Les cibles sont définies par portefeuille.</p>}
-      </section>
+          {choix.consolide && <p class="aide">Choisissez un portefeuille ci-dessus pour comparer à l'allocation cible.</p>}
+        </section>
+      )}
     </div>
 
     <aside class="tb-lateral">
-      <span class="etiquette">Mouvements en cours</span>
-      {enCours.length === 0 && <p class="aide">Aucun mouvement en cours.</p>}
-      {enCours.map((m) => (
-        <div class="mvt">
-          <h3>{m.libelle}</h3>
-          <div class="avance" aria-label={`Étape ${m.etape} sur 3`}>
-            {[1, 2, 3].map((n) => <span class={n <= m.etape ? 'fait' : ''}></span>)}
-          </div>
-          <p>{nomStatut(m.statut)}{m.montant_cents !== null ? ` · ${euros(m.montant_cents)}` : ''}</p>
-        </div>
-      ))}
+      {enCours.length > 0 && (
+        <>
+          <span class="etiquette">Mouvements en cours</span>
+          {enCours.map((m) => (
+            <div class="mvt">
+              <h3>{m.libelle}</h3>
+              <div class="avance" aria-hidden="true">
+                {[1, 2, 3].map((n) => <span class={n <= m.etape ? 'fait' : ''}></span>)}
+              </div>
+              <p>Étape {m.etape} sur 3 : {nomStatut(m.statut)}{m.montant_cents !== null ? ` · ${euros(m.montant_cents)}` : ''}</p>
+            </div>
+          ))}
+          <p class="petit"><a href={`/espace/mouvements${suite}`}>Tous les mouvements</a></p>
+        </>
+      )}
       <div class="mvt">
-        <span class="etiquette">Prochain point</span>
-        <p class="laiton">{fiche?.prochain_point ? dateLongue(fiche.prochain_point) : 'À planifier'}</p>
+        <span class="etiquette">Prochain rendez-vous</span>
+        <p>{fiche?.prochain_point ? dateLongue(fiche.prochain_point) : 'À planifier'}</p>
       </div>
+      {(conseiller.nom || conseiller.telephone || conseiller.email) && (
+        <div class="mvt">
+          <span class="etiquette">Votre conseiller</span>
+          {conseiller.nom && <h3>{conseiller.nom}</h3>}
+          {conseiller.telephone && <p><a href={`tel:${conseiller.telephone.replace(/[^\d+]/g, '')}`}>{conseiller.telephone}</a></p>}
+          {conseiller.email && <p><a href={`mailto:${conseiller.email}`}>{conseiller.email}</a></p>}
+        </div>
+      )}
     </aside>
   </div>
 
@@ -153,6 +213,6 @@ const totalLignes = classes.reduce((s, c) => s + c.montant, 0);
       Les valorisations présentées sont indicatives et ne se substituent pas aux relevés officiels
       des établissements. Les performances passées ne préjugent pas des performances futures.
     </p>
-    <p class="mention">Dernière synchronisation : {synchro ? arrete(synchro) : '—'}.</p>
+    <p class="mention">Prochain rapport trimestriel : après le {dateLongue(prochaineFin)}.</p>
   </footer>
 </Viewer>

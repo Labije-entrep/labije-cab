@@ -45,7 +45,7 @@ const liens = admin ? liensAdmin : liensGestionnaire.filter(visible);
 const chemin = Astro.url.pathname.replace(/\/$/, '');
 // Les pages de détail allument l'entrée de leur rubrique.
 const RUBRIQUES: [string, string][] = [
-  ['/gestionnaire/viewers', '/gestionnaire/clients'], ['/gestionnaire/import', '/gestionnaire/clients'], ['/gestionnaire/clients', '/gestionnaire/clients'],
+  ['/gestionnaire/viewers', '/gestionnaire/clients'], ['/gestionnaire/trimestre', '/gestionnaire/clients'], ['/gestionnaire/import', '/gestionnaire/clients'], ['/gestionnaire/clients', '/gestionnaire/clients'],
   ['/gestionnaire/suivi', '/gestionnaire/suivi'], ['/gestionnaire/notes', '/gestionnaire/contenus'], ['/gestionnaire/contenus', '/gestionnaire/contenus'],
   ['/gestionnaire/reglages', '/gestionnaire/reglages'],
 ];

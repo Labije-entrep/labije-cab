@@ -181,6 +181,19 @@ INSERT INTO cible (id, portefeuille_id, classe, cible_bp, rang) VALUES
 
 -- 36 points mensuels (fin de mois), de 100,0 à 127,0 (100 = 1 000 000 €), creux en 2024.
 -- Les versements cumulés suivent les apports et le retrait de la section mouvement.
+-- La répartition conservée aux arrêtés : fin septembre (rapport du 3e trimestre) et fin octobre (les lignes ci-dessus).
+INSERT INTO repartition_arretee (portefeuille_id, date, classe, montant_cents) VALUES
+  ('pf_claire', '2026-09-30', 'actions',        32000000),
+  ('pf_claire', '2026-09-30', 'obligations',    38500000),
+  ('pf_claire', '2026-09-30', 'immobilier',     30000000),
+  ('pf_claire', '2026-09-30', 'private_equity', 11500000),
+  ('pf_claire', '2026-09-30', 'liquidites',     13000000),
+  ('pf_claire', '2026-10-31', 'actions',        33000000),
+  ('pf_claire', '2026-10-31', 'obligations',    39000000),
+  ('pf_claire', '2026-10-31', 'immobilier',     30000000),
+  ('pf_claire', '2026-10-31', 'private_equity', 12000000),
+  ('pf_claire', '2026-10-31', 'liquidites',     13000000);
+
 INSERT INTO point (id, portefeuille_id, date, valeur_cents, versements_cumules_cents) VALUES
   ('pt_01', 'pf_claire', '2023-11-30', 100000000,  95000000),
   ('pt_02', 'pf_claire', '2023-12-31', 100800000,  95000000),
@@ -229,7 +242,7 @@ INSERT INTO mouvement (id, viewer_id, date, libelle, enveloppe, montant_cents, s
   ('mvt_6', 'usr_claire', '2026-11-10', 'Appel de fonds, capital-investissement', 'Liquidités et capital-investissement', 2500000, 'en_preparation', 1, 1, 'Appel reçu, règlement programmé.');
 
 INSERT INTO document (id, viewer_id, titre, categorie, date, cle_fichier, envoye_le) VALUES
-  ('doc_1', 'usr_claire', 'Rapport de gestion, troisième trimestre 2026', 'rapport',     '2026-10-15', 'marchand/rapport-2026-t3.pdf',    '2026-10-15T08:30:00Z'),
+  ('doc_1', 'usr_claire', 'Compte rendu du point d''automne',              'rapport',     '2026-10-15', 'marchand/point-automne-2026.pdf', '2026-10-15T08:30:00Z'),
   ('doc_2', 'usr_claire', 'Relevé fiscal 2025',                           'fiscal',      '2026-02-20', 'marchand/fiscal-2025.pdf',        '2026-02-20T10:00:00Z'),
   ('doc_3', 'usr_claire', 'Lettre de mission',                            'contractuel', '2023-11-01', 'marchand/lettre-de-mission.pdf',  '2023-11-01T09:30:00Z');
 

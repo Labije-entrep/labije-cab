@@ -38,10 +38,30 @@ const lignes = await lignesDesEnveloppes(DB, enveloppes.map((e) => e.id));
           </div>
           <div class="droite">
             <span class="chiffre num" style="font-size: 1.5rem;">{euros(e.valorisation_cents)}</span><br />
-            <span class={`num ${teinte(e.perf_bp)}`}>{e.perf_bp === null ? '—' : signeBp(e.perf_bp)}</span>
+            {e.perf_bp !== null && <span class="petit sec"><span class={`num ${teinte(e.perf_bp)}`}>{signeBp(e.perf_bp)}</span> depuis le 1ᵉʳ janvier</span>}
           </div>
         </div>
-        <div class="defile">
+        {siennes.length > 0 && (
+        <>
+        <ul class="supports mobile-seul">
+          {siennes.map((l) => (
+            <li>
+              <details>
+                <summary>
+                  <span class="support-nom">{l.libelle}</span>
+                  <span class="support-part num">{pourcent(partBp(l.valorisation_cents, e.valorisation_cents))}</span>
+                  <span class="support-valeur num">{euros(l.valorisation_cents)}</span>
+                </summary>
+                <dl>
+                  {l.pv_cents !== null && <div><dt>Plus ou moins-value</dt><dd class={`num ${teinte(l.pv_cents)}`}>{signe(l.pv_cents)}</dd></div>}
+                  {l.frais_bp !== null && <div><dt>Frais annuels</dt><dd class="num">{pourcent(l.frais_bp)}</dd></div>}
+                  <div><dt>Arrêté au</dt><dd>{arrete(l.arrete_le)}</dd></div>
+                </dl>
+              </details>
+            </li>
+          ))}
+        </ul>
+        <div class="defile bureau-seul">
           <table class="table table-large">
             <thead>
               <tr>
@@ -63,6 +83,8 @@ const lignes = await lignesDesEnveloppes(DB, enveloppes.map((e) => e.id));
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </section>
     );
   })}

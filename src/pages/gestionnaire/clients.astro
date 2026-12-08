@@ -24,12 +24,11 @@ const lien = (id: string, suite = '') => `/gestionnaire/viewers/${encodeURICompo
 <Gestion titre="Clients">
   <h1>Clients</h1>
   {importe && <p class="info">Import enregistré.</p>}
-  {ecrit && (
-    <div class="actions">
-      <a class="btn-plein" href="/gestionnaire/viewers/nouveau">Nouveau client</a>
-      <a class="btn" href="/gestionnaire/import">Importer un CSV</a>
-    </div>
-  )}
+  <div class="actions">
+    {ecrit && <a class="btn-plein" href="/gestionnaire/viewers/nouveau">Nouveau client</a>}
+    <a class="btn" href="/gestionnaire/trimestre">Rapports trimestriels</a>
+    {ecrit && <a class="btn" href="/gestionnaire/import">Importer un CSV</a>}
+  </div>
 
   <div class="kpis">
     <div class="kpi"><span class="etiquette">Encours clients</span><span class="chiffre">{euros(encours)}</span></div>

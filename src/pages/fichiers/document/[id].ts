@@ -1,29 +1,37 @@
 import type { APIRoute } from 'astro';
 import { journaliser } from '../../../lib/espace';
-import { documentAccessible, servir } from '../../../lib/fichiers';
+import { documentAccessible, pageDocumentIntrouvable, pageSansStockage, servir, servirPdf } from '../../../lib/fichiers';
 import { envDe } from '../../../lib/mail';
+import { PREFIXE_BASE, pdfEnBase } from '../../../lib/rapport';
 
 export const prerender = false;
 
 /**
- * Télécharge un rapport. Session, locataire et rôle sont contrôlés avant toute lecture de R2 :
+ * Télécharge un rapport. Session, locataire et rôle sont contrôlés avant toute lecture :
  * un viewer ne reçoit que ses propres documents, le personnel du cabinet ceux de son locataire.
- * Sans session (ou session d'un autre cabinet, que le middleware ne retient pas sur cet hôte),
- * document inconnu, étranger ou d'un autre viewer : la même réponse, 404.
+ * Sans session (ou session d'un autre cabinet, que le middleware ne retient pas sur cet hôte) : « Introuvable. ».
+ * Document inconnu, étranger ou d'un autre viewer : la même réponse, 404, avec le chemin du retour.
+ * Un rapport fabriqué par le cabinet est tenu en base ; un PDF déposé, dans le bucket.
  */
 export const GET: APIRoute = async (ctx) => {
   const { utilisateur, tenant } = ctx.locals;
-  const introuvable = () => new Response('Introuvable.', { status: 404 });
-  if (!utilisateur || !tenant || utilisateur.tenant_id !== tenant.id) return introuvable();
+  if (!utilisateur || !tenant || utilisateur.tenant_id !== tenant.id) return new Response('Introuvable.', { status: 404 });
+  const absent = () => pageDocumentIntrouvable(utilisateur.role === 'viewer' ? '/espace/rapports' : '/gestionnaire/clients');
 
   const env = envDe(ctx.locals);
   const doc = await documentAccessible(env.DB, tenant.id, utilisateur, ctx.params.id ?? '');
-  if (!doc?.cle_fichier) return introuvable();
+  if (!doc?.cle_fichier) return absent();
 
-  const reponse = await servir(env.FICHIERS, tenant.id, doc.cle_fichier, {
-    cache: 'private, no-store',
-    telechargement: { nom: doc.titre },
-  });
+  let reponse: Response;
+  if (doc.cle_fichier.startsWith(PREFIXE_BASE)) {
+    const pdf = await pdfEnBase(env.DB, doc.id);
+    if (!pdf) return absent();
+    reponse = servirPdf(pdf, doc.titre);
+  } else {
+    if (!env.FICHIERS) return pageSansStockage();
+    reponse = await servir(env.FICHIERS, tenant.id, doc.cle_fichier, { cache: 'private, no-store', telechargement: { nom: doc.titre } });
+    if (reponse.status === 404) return absent();
+  }
   // La consultation d'un viewer est la preuve qu'il a eu le document : journal du lot 01.
   if (reponse.ok && utilisateur.role === 'viewer') await journaliser(env.DB, utilisateur.id, `/fichiers/document/${doc.id}`);
   return reponse;

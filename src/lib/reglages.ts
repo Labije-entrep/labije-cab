@@ -158,9 +158,14 @@ export async function enregistrerMentions(db: Base, tenantId: string, f: FormDat
 
 // ---------------------------------------------------------------- identité
 
-export async function identiteDe(db: Base, tenantId: string): Promise<{ nom_affiche: string; theme: string }> {
-  const lu = await reglagesDe(db, tenantId, ['nom_affiche', 'theme']);
-  return { nom_affiche: lu.nom_affiche ?? '', theme: lu.theme ?? '' };
+const CLES_CONSEILLER = ['conseiller_nom', 'conseiller_telephone', 'conseiller_email'] as const;
+
+export async function identiteDe(db: Base, tenantId: string): Promise<{ nom_affiche: string; theme: string } & Record<(typeof CLES_CONSEILLER)[number], string>> {
+  const lu = await reglagesDe(db, tenantId, ['nom_affiche', 'theme', ...CLES_CONSEILLER]);
+  return {
+    nom_affiche: lu.nom_affiche ?? '', theme: lu.theme ?? '',
+    conseiller_nom: lu.conseiller_nom ?? '', conseiller_telephone: lu.conseiller_telephone ?? '', conseiller_email: lu.conseiller_email ?? '',
+  };
 }
 
 export async function enregistrerIdentite(db: Base, tenantId: string, f: FormData): Promise<Erreurs> {
@@ -177,8 +182,12 @@ export async function enregistrerIdentite(db: Base, tenantId: string, f: FormDat
       e.theme = `Votre couleur d’accent ${accent} n’est pas lisible sur ce thème. Changez ou retirez la couleur d’accent (plus bas), puis choisissez le thème.`;
     }
   }
+  // Le conseiller montré aux clients : un champ absent du formulaire reste tel quel, un champ vidé est retiré.
+  const conseiller = CLES_CONSEILLER.filter((c) => f.has(c)).map((c) => [c, texte(f.get(c), 120)] as const);
+  const email = conseiller.find(([c]) => c === 'conseiller_email')?.[1];
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) e.conseiller_email = 'Adresse e-mail invalide.';
   if (Object.keys(e).length) return e;
-  await db.batch([poser(db, tenantId, 'nom_affiche', nom), poser(db, tenantId, 'theme', theme)]);
+  await db.batch([poser(db, tenantId, 'nom_affiche', nom), poser(db, tenantId, 'theme', theme), ...conseiller.map(([c, v]) => poser(db, tenantId, c, v))]);
   return {};
 }
 

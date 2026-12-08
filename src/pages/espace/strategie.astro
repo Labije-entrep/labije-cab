@@ -1,0 +1,42 @@
+---
+import Viewer from '../../layouts/Viewer.astro';
+import { ficheDuViewer } from '../../lib/db';
+import { dateLongue, euros, texteOuDate } from '../../lib/format';
+import { envDe } from '../../lib/mail';
+import { journaliser } from '../../lib/espace';
+
+const u = Astro.locals.utilisateur;
+const tenant = Astro.locals.tenant;
+if (!u || !tenant) return Astro.redirect('/connexion');
+const { DB } = envDe(Astro.locals);
+await journaliser(DB, u.id, Astro.url.pathname);
+
+const fiche = await ficheDuViewer(DB, tenant.id, u.id);
+// Seules les rubriques renseignées apparaissent. La note de profil est sur 10 (saisie du cabinet).
+const lignes = (
+  fiche
+    ? [
+        ['Profil', fiche.profil_risque ? `${fiche.profil_risque}${fiche.profil_note !== null ? `, ${fiche.profil_note} sur 10` : ''}` : null],
+        ['Objectifs', fiche.objectifs],
+        ['Horizon', fiche.horizon ? texteOuDate(fiche.horizon) : null],
+        ['Perte maximale acceptée', fiche.perte_max_cents !== null ? euros(fiche.perte_max_cents) : null],
+        ['Liquidité à préserver', fiche.liquidite_cents !== null ? euros(fiche.liquidite_cents) : null],
+        ['Règle de rééquilibrage', fiche.regle_reequilibrage],
+        ['Motif', fiche.allocation_motif],
+      ]
+    : []
+).filter((l): l is [string, string] => !!l[1]);
+---
+<Viewer titre="Ma stratégie">
+  <h1>Ma stratégie</h1>
+  <section class="bloc" style="max-width: 40rem">
+    <span class="etiquette">Note d'allocation en vigueur</span>
+    {fiche?.allocation_signee_le && <p class="sec">Signée le {dateLongue(fiche.allocation_signee_le)}.</p>}
+    {lignes.length === 0 && <p class="aide">Votre note d'allocation apparaîtra ici dès qu'elle aura été établie avec votre conseiller.</p>}
+    <dl class="def">
+      {lignes.map(([nom, valeur]) => (
+        <div><dt>{nom}</dt><dd>{valeur}</dd></div>
+      ))}
+    </dl>
+  </section>
+</Viewer>

@@ -14,11 +14,14 @@ import {
   ficheDuViewer, enveloppesDuViewer, lignesDesEnveloppes, ciblesDuViewer, pointsDuViewer, mouvementsDuViewer, portefeuillesDuViewer,
   documentsDuViewer,
 } from '../../../lib/db';
-import { euros, pourcent, dateCourte } from '../../../lib/format';
+import { euros, pourcent, points as enPoints, dateCourte } from '../../../lib/format';
 import { LIMITE_PDF, MESSAGES_REFUS } from '../../../lib/fichiers';
 import { dernierTrimestreClos, libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
 import { aujourdhuiParis } from '../../../lib/dates';
-import { lienConnexion } from '../../../lib/adresses';
+import { lienConnexion, origineDeLEspace } from '../../../lib/adresses';
+import { envDe } from '../../../lib/mail';
+import { courrielRapport } from '../../../lib/courriels';
+import { conseillerDe, remisesDuViewer } from '../../../lib/rapport';
 import { clesMarqueesDe, libellesDe } from '../../../lib/listes';
 import { MARQUEUR, marqueursDeLaListe } from '../../../lib/marqueurs';
 import { contactDuViewer } from '../../../lib/personnes';
@@ -120,6 +123,14 @@ const MSG_RAPPORTS: Record<string, string> = {
 };
 const TRIMESTRES = onglet === 'rapports' ? trimestresProposes(new Date()) : [];
 const TRIMESTRE_CLOS = dernierTrimestreClos(new Date());
+const sansStockage = !envDe(Astro.locals).FICHIERS;
+const remises = onglet === 'rapports' ? await remisesDuViewer(db, viewer.id) : [];
+const apercuCourriel = onglet === 'rapports'
+  ? courrielRapport({
+      cabinet: tenant.nom, nom: viewer.nom, trimestre: libelleTrimestre(TRIMESTRE_CLOS), connexion: `${origineDeLEspace(tenant, Astro.url)}/connexion`,
+      conseiller: (await conseillerDe(db, tenant.id)).nom,
+    }).texte
+  : '';
 const erreurRapport = MSG_RAPPORTS[p.get('erreur') ?? ''] ?? null;
 const sansClos = onglet === 'mouvements' && (await clesMarqueesDe(db, tenant.id, 'statut_mouvement', MARQUEUR.CLOS)).length === 0;
 const mouvements = onglet === 'mouvements' ? await mouvementsDuViewer(db, viewer.id) : [];
@@ -221,7 +232,10 @@ let compteur = 0;
   )}
   {p.get('ok') === '1' && <p class="info">Enregistré.</p>}
   {p.get('ok') === 'document' && <p class="info" role="status">Rapport déposé : le client peut le télécharger.</p>}
-  {p.get('ok') === 'trimestre' && <p class="info" role="status">Rapport trimestriel déposé : le client le voit en tête de « Stratégie et rapports ».</p>}
+  {p.get('ok') === 'trimestre' && <p class="info" role="status">Rapport trimestriel déposé : le client le voit sur son accueil.</p>}
+  {p.get('ok') === 'publie' && <p class="info" role="status">Rapport trimestriel publié : le client le voit sur son accueil.</p>}
+  {p.get('courriel') === 'envoye' && <p class="info" role="status">Le client a été prévenu par e-mail.</p>}
+  {p.get('courriel') === 'echec' && <p class="info alerte" role="alert">L’e-mail n’est pas parti (accès suspendu, ou envoi refusé). Vous pouvez le renvoyer depuis « Rapports trimestriels ».</p>}
   {p.get('ok') === 'trimestre_remplace' && <p class="info" role="status">Rapport trimestriel remplacé : l'ancien fichier de ce trimestre a été retiré.</p>}
   {p.get('ok') === 'supprime' && <p class="info" role="status">Rapport retiré.</p>}
   {p.get('ok') === 'rattache' && <p class="info" role="status">Rapport rattaché : le fichier n’a pas été touché.</p>}
@@ -282,7 +296,7 @@ let compteur = 0;
         <div><dt>Pièce d’identité valable jusqu’au</dt><dd>{jour(synthese.fiche?.identite_expire_le)}</dd></div>
         <div><dt>Vigilance anti-blanchiment à revoir le</dt><dd>{jour(synthese.fiche?.vigilance_le)}</dd></div>
         <div><dt>Prochain rendez-vous</dt><dd>{jour(synthese.fiche?.prochain_point)}</dd></div>
-        <div><dt>Dernier rapport trimestriel déposé</dt><dd>{synthese.trimestriel ? libelleTrimestre(synthese.trimestriel) : 'Aucun'}</dd></div>
+        <div><dt>Dernier rapport trimestriel publié</dt><dd>{synthese.trimestriel ? libelleTrimestre(synthese.trimestriel) : 'Aucun'}</dd></div>
       </dl>
       <p><a href={`${base}?onglet=fiche`}>Compléter le profil et les échéances</a></p>
       {synthese.enCours.length > 0 && (
@@ -430,6 +444,7 @@ let compteur = 0;
                 </p>
               )}
               {apercu.remplace && <p class="info">Un point existe déjà à cette date : il sera remplacé.</p>}
+              {apercu.posterieur && <p class="info">Des valeurs plus récentes existent (au {dateCourte(apercu.posterieur)}). Cet arrêté complète l’historique et la répartition à sa date ; les valeurs actuelles des enveloppes et des lignes ne changent pas.</p>}
             </div>
           )}
           <div class="actions">
@@ -663,7 +678,7 @@ let compteur = 0;
               <thead><tr><th>Classe</th><th class="num">Cible</th><th class="num">Actuel</th><th class="num">Écart</th></tr></thead>
               <tbody>
                 {ecarts.map((x) => (
-                  <tr><td>{nomClasse(x.classe)}</td><td class="num">{pourcent(x.cible_bp)}</td><td class="num">{pourcent(x.actuel_bp)}</td><td class="num">{signe(x.ecart_bp)}</td></tr>
+                  <tr><td>{nomClasse(x.classe)}</td><td class="num">{pourcent(x.cible_bp)}</td><td class="num">{pourcent(x.actuel_bp)}</td><td class="num">{enPoints(x.ecart_bp)}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -811,25 +826,54 @@ let compteur = 0;
   {onglet === 'rapports' && (
     <>
       <h2>Rapport trimestriel</h2>
-      <p class="aide">Le PDF déposé ici apparaît en tête de « Stratégie et rapports » dans l'espace client, avec son trimestre et un bouton de téléchargement. Un seul rapport par trimestre : en déposer un second pour le même trimestre remplace le premier.</p>
-      <form method="post" action={`/gestionnaire/fichiers/rapport-trimestriel?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
-        <div class="grille">
-          <div class="groupe">
-            <label class="etiquette" for="periode">Trimestre concerné *</label>
-            <select class="champ" id="periode" name="periode" required>
-              {TRIMESTRES.map((k) => <option value={k} selected={k === TRIMESTRE_CLOS}>{libelleTrimestre(k)}{documents.some((d) => d.trimestre === k) ? ' (déjà déposé : sera remplacé)' : ''}</option>)}
-            </select>
+      <p class="aide">L’outil fabrique le rapport à partir de vos arrêtés ; vous ajoutez votre mot, vous relisez, vous publiez. Un seul rapport par trimestre.</p>
+      <div class="actions">
+        <a class="btn-plein" href={`${base}/rapport?periode=${TRIMESTRE_CLOS}`}>Préparer le rapport du {libelleTrimestre(TRIMESTRE_CLOS)}</a>
+        <a class="btn" href="/gestionnaire/trimestre">Suivi de tous les clients</a>
+      </div>
+      <details open={!!erreurRapport}>
+        <summary>Déposer votre propre PDF à la place</summary>
+        {sansStockage ? <p class="aide">Le dépôt de fichiers n’est pas disponible ici.</p> : (
+          <form method="post" action={`/gestionnaire/fichiers/rapport-trimestriel?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
+            <div class="grille">
+              <div class="groupe">
+                <label class="etiquette" for="periode">Trimestre concerné *</label>
+                <select class="champ" id="periode" name="periode" required>
+                  {TRIMESTRES.map((k) => <option value={k} selected={k === TRIMESTRE_CLOS}>{libelleTrimestre(k)}{documents.some((d) => d.trimestre === k) ? ' (déjà déposé : sera remplacé)' : ''}</option>)}
+                </select>
+              </div>
+              <div class="groupe">
+                <label class="etiquette" for="fichier_trimestre">Fichier PDF *</label>
+                <input class="champ" id="fichier_trimestre" name="fichier" type="file" accept="application/pdf" required />
+              </div>
+            </div>
+            <label><input type="checkbox" name="prevenir" value="1" checked /> Prévenir {viewer.nom} par e-mail</label>
+            <details>
+              <summary class="aide">Voir le message</summary>
+              <p class="aide" style="white-space: pre-line">{apercuCourriel}</p>
+            </details>
+            <div class="actions"><button class="btn-plein" type="submit">Déposer le rapport trimestriel</button></div>
+          </form>
+        )}
+      </details>
+      {remises.length > 0 && (
+        <details>
+          <summary>Journal des rapports remis ({remises.length})</summary>
+          <div class="defile">
+            <table class="table">
+              <thead><tr><th>Publié le</th><th>Quoi</th><th>À qui</th><th>Origine</th><th>Prévenu le</th></tr></thead>
+              <tbody>
+                {remises.map((r) => (
+                  <tr><td>{dateCourte(r.publie_le)}</td><td>{r.titre}</td><td>{r.destinataire}</td><td>{r.origine === 'genere' ? 'Fabriqué ici' : 'PDF déposé'}</td><td>{r.prevenu_le ? dateCourte(r.prevenu_le) : '—'}</td></tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div class="groupe">
-            <label class="etiquette" for="fichier_trimestre">Fichier PDF *</label>
-            <input class="champ" id="fichier_trimestre" name="fichier" type="file" accept="application/pdf" required />
-          </div>
-        </div>
-        <div class="actions"><button class="btn-plein" type="submit">Déposer le rapport trimestriel</button></div>
-      </form>
+        </details>
+      )}
       <hr class="filet" />
       <h2>Autres documents</h2>
-      <p class="aide">Les rapports déposés ici s'affichent dans l'onglet « Stratégie et rapports » de l'espace client, sous l'entité qu'ils visent ; sans portefeuille choisi, ils valent pour tout le dossier. Un portefeuille archivé n'est plus proposé, mais ses rapports restent consultables. PDF seulement, {LIMITE_PDF / 1024 / 1024} Mo au plus ; le type est vérifié sur le contenu du fichier.</p>
+      <p class="aide">Les documents déposés ici s'affichent sous « Mes rapports » dans l'espace client, sous l'entité qu'ils visent ; sans portefeuille choisi, ils valent pour tout le dossier. Un portefeuille archivé n'est plus proposé, mais ses rapports restent consultables. PDF seulement, {LIMITE_PDF / 1024 / 1024} Mo au plus ; le type est vérifié sur le contenu du fichier.</p>
       <form method="post" action={`/gestionnaire/fichiers/document?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
         <div class="grille">
           <Champ nom="titre" label="Titre" requis />

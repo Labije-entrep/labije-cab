@@ -56,3 +56,9 @@ export function trimestresProposes(date: Date, n = 12): string[] {
   }
   return sortie;
 }
+
+/** Le premier jour du trimestre : « 2026-T3 » -> « 2026-07-01 ». */
+export function debutTrimestre(cle: string): string | null {
+  const l = lireTrimestre(cle);
+  return l ? `${l.annee}-${String(l.trimestre * 3 - 2).padStart(2, '0')}-01` : null;
+}

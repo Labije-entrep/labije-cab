@@ -67,6 +67,10 @@ const USAGES: Record<Liste, string[]> = {
     `SELECT l.classe AS cle, COUNT(*) AS n FROM ligne l JOIN enveloppe e ON e.id = l.enveloppe_id
        JOIN portefeuille p ON p.id = e.portefeuille_id WHERE p.tenant_id = ? GROUP BY l.classe`,
     'SELECT c.classe AS cle, COUNT(*) AS n FROM cible c JOIN portefeuille p ON p.id = c.portefeuille_id WHERE p.tenant_id = ? GROUP BY c.classe',
+    // Une classe qui ne vit plus que dans la répartition d'un ancien arrêté reste utilisée : un rapport peut la nommer.
+    `SELECT r.classe AS cle, COUNT(*) AS n FROM repartition_arretee r JOIN portefeuille p ON p.id = r.portefeuille_id
+       WHERE p.tenant_id = ? AND NOT EXISTS (SELECT 1 FROM ligne l JOIN enveloppe e ON e.id = l.enveloppe_id
+         WHERE e.portefeuille_id = r.portefeuille_id AND l.classe = r.classe) GROUP BY r.classe`,
   ],
   statut_mouvement: ['SELECT m.statut AS cle, COUNT(*) AS n FROM mouvement m JOIN utilisateur u ON u.id = m.viewer_id WHERE u.tenant_id = ? GROUP BY m.statut'],
   type_enveloppe: ['SELECT e.type AS cle, COUNT(*) AS n FROM enveloppe e JOIN portefeuille p ON p.id = e.portefeuille_id WHERE p.tenant_id = ? AND e.type IS NOT NULL GROUP BY e.type'],

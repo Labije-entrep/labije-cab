@@ -41,6 +41,11 @@ export function pourcent(bp: number): string {
   return `${signe}${Math.floor(abs / 100)},${frac}${NNBSP}%`;
 }
 
+/** Un écart entre deux pourcentages se dit en points : « +9,02 pts ». */
+export function points(bp: number): string {
+  return `${bp > 0 ? '+' : ''}${pourcent(bp).replace(/%$/, 'pts')}`;
+}
+
 function parties(iso: string): { a: number; m: number; j: number } {
   const [a, m, j] = iso.slice(0, 10).split('-');
   return { a: Number(a), m: Number(m), j: Number(j ?? 1) || 1 };

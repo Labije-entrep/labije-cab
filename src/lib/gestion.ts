@@ -505,6 +505,11 @@ export async function traiter(
     case 'points_import':
       return { onglet: 'historique', erreurs: await importerPoints(db, pf, f), pf };
     case 'suppr_point':
+      // La répartition conservée à cette date appartient à l'arrêté retiré.
+      await db
+        .prepare('DELETE FROM repartition_arretee WHERE portefeuille_id = ? AND date = (SELECT date FROM point WHERE id = ? AND portefeuille_id = ?)')
+        .bind(pf, texte(f.get('id'), 64), pf)
+        .run();
       await db
         .prepare('DELETE FROM point WHERE id = ? AND portefeuille_id = ?')
         .bind(texte(f.get('id'), 64), pf)
@@ -814,6 +819,29 @@ async function recalculerEnveloppe(db: Base, enveloppeId: string): Promise<void>
     .run();
 }
 
+/** La répartition par classe des lignes du portefeuille, telles qu'elles sont en base, conservée à la date donnée. */
+function instantaneRepartition(db: Base, pf: string, date: string): Requete[] {
+  return [
+    db.prepare('DELETE FROM repartition_arretee WHERE portefeuille_id = ? AND date = ?').bind(pf, date),
+    db
+      .prepare(
+        `INSERT INTO repartition_arretee (portefeuille_id, date, classe, montant_cents)
+           SELECT e.portefeuille_id, ?, l.classe, SUM(l.valorisation_cents) FROM ligne l JOIN enveloppe e ON e.id = l.enveloppe_id
+            WHERE e.portefeuille_id = ? GROUP BY e.portefeuille_id, l.classe`,
+      )
+      .bind(date, pf),
+  ];
+}
+
+/** Après une saisie ligne à ligne ou un import : l'instantané porte la date de la ligne la plus récente. */
+async function rafraichirInstantane(db: Base, pf: string): Promise<void> {
+  const r = await db
+    .prepare('SELECT MAX(l.arrete_le) AS date FROM ligne l JOIN enveloppe e ON e.id = l.enveloppe_id WHERE e.portefeuille_id = ?')
+    .bind(pf)
+    .first<{ date: string | null }>();
+  if (r?.date) await db.batch(instantaneRepartition(db, pf, r.date));
+}
+
 async function enregistrerLignes(db: Base, tenantId: string, viewerId: string, pf: string, f: FormData): Promise<Erreurs> {
   const e: Erreurs = {};
   const classes = await validateurDe(db, tenantId, 'classe_actif');
@@ -844,6 +872,12 @@ async function enregistrerLignes(db: Base, tenantId: string, viewerId: string, p
     if (id) maj.push({ id, env, v }); else ajout.push({ env, v });
   }
   if (Object.keys(e).length) return e;
+  // Une simple suppression ne réécrit pas la répartition déjà conservée : seule une valeur, une classe ou une date saisie le fait.
+  const avant = new Map((await lignesDesEnveloppes(db, [...envs])).map((l) => [l.id, l]));
+  const saisie = ajout.length > 0 || maj.some((m) => {
+    const l = avant.get(m.id);
+    return !l || l.classe !== m.v[1] || l.valorisation_cents !== m.v[2] || l.arrete_le !== m.v[5];
+  });
   for (const s of suppr) {
     await db.prepare('DELETE FROM ligne WHERE id = ? AND enveloppe_id = ?').bind(s.id, s.env).run();
   }
@@ -868,6 +902,7 @@ async function enregistrerLignes(db: Base, tenantId: string, viewerId: string, p
       .run();
   }
   for (const env of envs) await recalculerEnveloppe(db, env);
+  if (saisie) await rafraichirInstantane(db, pf);
   return {};
 }
 
@@ -972,6 +1007,8 @@ export interface Apercu {
   modifie?: boolean;
   /** La valeur du point suit la somme des enveloppes (le gestionnaire ne l'a pas saisie à la main). */
   suit?: boolean;
+  /** Date de valeurs plus récentes que cet arrêté : elles resteront en place, seul l'historique est complété. */
+  posterieur?: string | null;
 }
 
 const SEUIL_PERF_BP = 2000;
@@ -1140,6 +1177,9 @@ async function enregistrerArrete(
   const verse = verseSaisi ?? (await pointPrecedent(db, pf, date))?.verseCents ?? 0;
   const apercu = await apercuPoint(db, pf, date, valeur!, verse!);
   apercu.suit = suit;
+  // Un arrêté antérieur aux valeurs en base complète l'historique sans les faire revenir en arrière.
+  const posterieur = [...envs, ...lignes].map((x) => x.arrete_le).filter((d) => d > date).sort().pop();
+  apercu.posterieur = posterieur ?? null;
   const avant = envs.reduce((s, x) => s + x.valorisation_cents, 0);
   if (apercu.perfBp === null && avant > 0) {
     const bp = Math.round(((valeur! - avant) * 10000) / avant);
@@ -1150,6 +1190,17 @@ async function enregistrerArrete(
   if (g('confirmer', 1) !== '1' || g('vu', 64) !== apercu.empreinte) {
     apercu.modifie = g('confirmer', 1) === '1';
     return { erreurs: {}, apercu };
+  }
+  if (posterieur) {
+    const parClasse = new Map<string, number>();
+    lignes.forEach((l, j) => parClasse.set(l.classe, (parClasse.get(l.classe) ?? 0) + lireEuros(g(`l${j}_valo`))!));
+    requetes.length = 0;
+    requetes.push(db.prepare('DELETE FROM repartition_arretee WHERE portefeuille_id = ? AND date = ?').bind(pf, date));
+    for (const [classe, montant] of parClasse) {
+      requetes.push(db.prepare('INSERT INTO repartition_arretee (portefeuille_id, date, classe, montant_cents) VALUES (?, ?, ?, ?)').bind(pf, date, classe, montant));
+    }
+  } else {
+    requetes.push(...instantaneRepartition(db, pf, date));
   }
   requetes.push(
     db
@@ -1473,6 +1524,7 @@ export async function appliquerImport(
     }
   }
   for (const id of touchees) await recalculerEnveloppe(db, id);
+  for (const pf of new Set(a.lignes.map((l) => l.portefeuilleId!))) await rafraichirInstantane(db, pf);
   await db
     .prepare(
       `INSERT INTO import_csv (id, tenant_id, utilisateur_id, nom_fichier, lignes, cree_le)

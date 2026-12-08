@@ -4,7 +4,9 @@ import Selecteur from '../../components/espace/Selecteur.astro';
 import { mouvementsDuViewer, portefeuillesDuViewer } from '../../lib/db';
 import { dateCourte, euros } from '../../lib/format';
 import { envDe } from '../../lib/mail';
-import { libellesDe } from '../../lib/listes';
+import { clesMarqueesDe, libellesDe } from '../../lib/listes';
+import { MARQUEUR } from '../../lib/marqueurs';
+import { optionsDe } from '../../lib/gestion';
 import { choixPortefeuille, journaliser } from '../../lib/espace';
 
 const u = Astro.locals.utilisateur;
@@ -24,6 +26,9 @@ const historique = tous.filter((m) => m.en_cours !== 1);
 const annees = [...new Set(historique.map((m) => m.date.slice(0, 4)))].sort().reverse();
 const demande = Astro.url.searchParams.get('annee') ?? '';
 const nomStatut = (await libellesDe(DB, tenant.id, 'statut_mouvement')).lire;
+// Les trois étapes d'une opération ouverte, nommées d'après les statuts du cabinet (dans leur ordre).
+const clos = new Set(await clesMarqueesDe(DB, tenant.id, 'statut_mouvement', MARQUEUR.CLOS));
+const etapes = (await optionsDe(DB, tenant.id, 'statut_mouvement')).filter(([k]) => !clos.has(k)).slice(0, 3).map(([, nom]) => nom);
 const annee = annees.includes(demande) ? demande : '';
 // Les liens d'année gardent le portefeuille choisi.
 const pChoisi = choix.portefeuille ? `p=${encodeURIComponent(choix.portefeuille.id)}` : '';
@@ -41,10 +46,15 @@ const visibles = annee ? historique.filter((m) => m.date.startsWith(annee)) : hi
       {enCours.map((m) => (
         <div class="mvt">
           <h3>{m.libelle}</h3>
-          <div class="avance" aria-label={`Étape ${m.etape} sur 3`}>
+          <div class="avance" aria-hidden="true">
             {[1, 2, 3].map((n) => <span class={n <= m.etape ? 'fait' : ''}></span>)}
           </div>
-          <p class="laiton">{nomStatut(m.statut)}</p>
+          {etapes.length === 3 && (
+            <ol class="etapes">
+              {etapes.map((nom, i) => <li aria-current={i + 1 === m.etape ? 'step' : undefined}>{nom}</li>)}
+            </ol>
+          )}
+          <p class="laiton">Étape {m.etape} sur 3 : {nomStatut(m.statut)}</p>
           <p>
             {[m.enveloppe, m.montant_cents !== null ? euros(m.montant_cents) : null, dateCourte(m.date)].filter(Boolean).join(' · ')}
           </p>
@@ -61,7 +71,7 @@ const visibles = annee ? historique.filter((m) => m.date.startsWith(annee)) : hi
       {annees.map((a) => <a href={lienAnnee(a)} aria-current={annee === a ? 'true' : undefined}>{a}</a>)}
     </nav>
     <div class="defile">
-      <table class="table table-large">
+      <table class="table table-empile">
         <thead>
           <tr><th>Date</th><th>Libellé</th><th>Enveloppe</th><th class="num">Montant</th><th>Statut</th></tr>
         </thead>
@@ -69,16 +79,16 @@ const visibles = annee ? historique.filter((m) => m.date.startsWith(annee)) : hi
           {visibles.length === 0 && <tr><td colspan="5" class="sec">Aucun mouvement pour cette période.</td></tr>}
           {visibles.map((m) => (
             <tr>
-              <td class="num">{dateCourte(m.date)}</td>
-              <td>{m.libelle}</td>
-              <td>{m.enveloppe ?? '—'}</td>
-              <td class="num">{m.montant_cents === null ? '—' : euros(m.montant_cents)}</td>
-              <td>{nomStatut(m.statut)}</td>
+              <td class="num" data-titre="Date">{dateCourte(m.date)}</td>
+              <td data-titre="Libellé">{m.libelle}</td>
+              <td data-titre="Enveloppe">{m.enveloppe ?? '—'}</td>
+              <td class="num" data-titre="Montant">{m.montant_cents === null ? '—' : euros(m.montant_cents)}</td>
+              <td data-titre="Statut">{nomStatut(m.statut)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
-    <p class="mention">Aucune opération ne peut être initiée depuis cet espace : il est en consultation seule.</p>
+    <p class="mention">Aucune opération ne peut être initiée depuis cet espace&nbsp;: il est en consultation seule.</p>
   </section>
 </Viewer>
