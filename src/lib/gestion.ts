@@ -10,6 +10,8 @@ import { evenementCreation, publierDossier, suspendreAcces } from './acces';
 import { type Acteur } from './journal';
 import { CABINET_ECRIT, CABINET_LIT, REGLAGES, aLeRole } from './roles';
 import { creerMailer, envDe } from './mail';
+import { requetesFicheRelation } from './personnes';
+import { incrementerVersion } from './version';
 import { courrielInvitation } from './courriels';
 import { noterIncident } from './incidents';
 import { cleMarquee, clesMarqueesDe, validateurDe } from './listes';
@@ -338,9 +340,11 @@ export async function creerViewer(
   acteur: Acteur | null,
 ): Promise<{ erreurs: Erreurs } | { id: string; email: string }> {
   const erreurs: Erreurs = {};
-  const nom = texte(f.get('nom'), 120);
+  const famille = texte(f.get('nom'), 120);
+  const prenom = texte(f.get('prenom'), 80);
+  const nom = [prenom, famille].filter(Boolean).join(' ');
   const email = texte(f.get('email'), 254).toLowerCase();
-  if (!nom) erreurs.nom = 'Le nom est requis.';
+  if (!famille) erreurs.nom = 'Le nom est requis.';
   if (!EMAIL.test(email)) erreurs.email = 'Adresse e-mail invalide.';
   else {
     // Une adresse n'est unique qu'au sein d'un cabinet : la même personne peut être cliente de deux cabinets.
@@ -350,7 +354,7 @@ export async function creerViewer(
   // Le type du premier portefeuille est celui qui porte le marqueur « Type par défaut » : jamais une clé écrite en dur.
   const typeDefaut = await cleMarquee(db, tenantId, 'type_portefeuille', MARQUEUR.DEFAUT);
   if (!typeDefaut) {
-    erreurs.general = 'Aucun type de portefeuille n’est marqué « Type par défaut » : le portefeuille de départ n’aurait pas de type. Posez le marqueur dans Réglages, Listes, Types de portefeuille.';
+    erreurs.general = 'Aucun type de portefeuille n’est marqué « Type par défaut » : le portefeuille de départ n’aurait pas de type. Choisissez-le dans Réglages, Listes, Types de portefeuille.';
   }
   if (Object.keys(erreurs).length) return { erreurs };
   const id = nouvelId();
@@ -371,7 +375,10 @@ export async function creerViewer(
       )
       .bind(nouvelId(), tenantId, id, typeDefaut, now),
     evenementCreation(db, tenantId, id, 'viewer', email, acteur),
+    // Une personne = une fiche : la relation (contact) naît avec le compte, ou s'y rattache.
+    ...(await requetesFicheRelation(db, tenantId, id, { nom: famille, prenom: prenom || null, email }, now)),
   ]);
+  await incrementerVersion(db, tenantId);
   return { id, email };
 }
 
@@ -471,7 +478,7 @@ export async function traiter(
     const demande = texte(f.get('pf'), 64);
     const siens = await portefeuillesDuViewer(db, tenantId, viewerId, true);
     const choisi = demande ? siens.find((x) => x.id === demande) : siens.find((x) => !x.archive);
-    if (!choisi) return { onglet: 'portefeuilles', erreurs: { general: 'Portefeuille inconnu pour ce viewer.' } };
+    if (!choisi) return { onglet: 'portefeuilles', erreurs: { general: 'Portefeuille inconnu pour ce client.' } };
     // Un portefeuille archivé se consulte, il ne reçoit ni arrêté, ni import, ni saisie.
     if (choisi.archive) {
       return { onglet: 'portefeuilles', erreurs: { general: `Le portefeuille « ${choisi.libelle} » est archivé : désarchivez-le avant d'y écrire.` }, pf: choisi.id };
@@ -557,7 +564,7 @@ async function majPortefeuilles(db: Base, tenantId: string, viewerId: string, f:
   const maj: unknown[][] = [];
   for (let i = 0; i < n; i++) {
     const id = texte(f.get(`r${i}_id`), 64);
-    if (!siens.has(id)) return { general: 'Portefeuille inconnu pour ce viewer.' };
+    if (!siens.has(id)) return { general: 'Portefeuille inconnu pour ce client.' };
     const libelle = texte(f.get(`r${i}_libelle`), 120);
     if (!libelle) e[`r${i}_libelle`] = 'Libellé requis.';
     const type = texte(f.get(`r${i}_type`), 40);
@@ -587,9 +594,9 @@ async function supprimerPortefeuille(db: Base, tenantId: string, viewerId: strin
   const id = texte(f.get('id'), 64);
   const siens = await portefeuillesDuViewer(db, tenantId, viewerId, true);
   const cible = siens.find((x) => x.id === id);
-  if (!cible) return { general: 'Portefeuille inconnu pour ce viewer.' };
+  if (!cible) return { general: 'Portefeuille inconnu pour ce client.' };
   if (!cible.archive && siens.filter((x) => !x.archive).length <= 1) {
-    return { general: 'Un viewer garde toujours au moins un portefeuille actif : le dernier ne se supprime pas.' };
+    return { general: 'Un client garde toujours au moins un portefeuille actif : le dernier ne se supprime pas.' };
   }
   const contenu = await db
     .prepare(
@@ -616,9 +623,9 @@ async function archiverPortefeuille(db: Base, tenantId: string, viewerId: string
   const id = texte(f.get('id'), 64);
   const siens = await portefeuillesDuViewer(db, tenantId, viewerId, true);
   const cible = siens.find((x) => x.id === id);
-  if (!cible) return { general: 'Portefeuille inconnu pour ce viewer.' };
+  if (!cible) return { general: 'Portefeuille inconnu pour ce client.' };
   if (archiver && !cible.archive && siens.filter((x) => !x.archive).length <= 1) {
-    return { general: 'Un viewer garde toujours au moins un portefeuille actif : le dernier ne s\'archive pas.' };
+    return { general: 'Un client garde toujours au moins un portefeuille actif : le dernier ne s\'archive pas.' };
   }
   await db
     .prepare('UPDATE portefeuille SET archive = ? WHERE id = ? AND viewer_id = ? AND tenant_id = ?')
@@ -1285,11 +1292,13 @@ export async function analyserImport(
       motifs.push(`${largeurs.length === 1 ? largeurs[0] : `${largeurs[0]} ou ${largeurs[1]}`} colonnes attendues, ${r.length} reçues`);
     }
     l.viewerId = parEmail.get(l.email) ?? null;
-    if (!l.viewerId) motifs.push('viewer inconnu dans ce tenant');
+    if (!l.viewerId) motifs.push('aucun client avec cette adresse');
     if (!l.enveloppe) motifs.push('enveloppe vide');
     if (!l.ligne) motifs.push('ligne vide');
+    // Le fichier peut porter le libellé affiché (« Private equity ») comme la clé : on range dans la clé.
     l.classe = norm(l.classe);
-    if (!classes.valide(l.classe)) motifs.push(`classe inconnue (${classes.options.map(([k]) => k).join(', ')})`);
+    if (!classes.valide(l.classe)) l.classe = classes.options.find(([, nom]) => norm(nom) === l.classe)?.[0] ?? l.classe;
+    if (!classes.valide(l.classe)) motifs.push(`classe inconnue (admises : ${classes.options.map(([, nom]) => nom).join(', ')})`);
     l.valorisation_cents = lireEuros(r[4] ?? '');
     if (l.valorisation_cents === null) motifs.push('valorisation invalide');
     if ((r[5] ?? '') !== '') {
@@ -1307,7 +1316,7 @@ export async function analyserImport(
     if (l.viewerId) {
       const siens = await portefeuillesDe(l.viewerId);
       const liste = siens.map((x) => `« ${x.libelle} »`).join(', ');
-      if (siens.length === 0) motifs.push('viewer sans portefeuille actif');
+      if (siens.length === 0) motifs.push('client sans portefeuille actif');
       else if (norm(l.portefeuille) === '') {
         if (siens.length === 1) l.portefeuilleId = siens[0].id;
         else motifs.push(`${l.email} a ${siens.length} portefeuilles (${liste}) : indiquez lequel dans la colonne ${COLONNE_PORTEFEUILLE}`);

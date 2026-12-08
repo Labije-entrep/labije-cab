@@ -21,13 +21,16 @@ import { aujourdhuiParis } from '../../../lib/dates';
 import { lienConnexion } from '../../../lib/adresses';
 import { clesMarqueesDe, libellesDe } from '../../../lib/listes';
 import { MARQUEUR, marqueursDeLaListe } from '../../../lib/marqueurs';
+import { contactDuViewer } from '../../../lib/personnes';
 
 const c = contexte(Astro);
 if (c instanceof Response) return c;
 const { db, tenant } = c;
 
 const viewer = await viewerDuTenant(db, tenant.id, Astro.params.id ?? '');
-if (!viewer) return new Response('Viewer introuvable', { status: 404 });
+if (!viewer) return new Response('Client introuvable', { status: 404 });
+// Une personne, deux vues : la relation (suivi) et le patrimoine (cette page).
+const ficheRelation = Astro.locals.modules?.pilotage !== false ? await contactDuViewer(db, tenant.id, viewer.id) : null;
 const CLASSES = await optionsDe(db, tenant.id, 'classe_actif');
 const STATUTS = await optionsDe(db, tenant.id, 'statut_mouvement');
 const TYPES_PF = await optionsDe(db, tenant.id, 'type_portefeuille');
@@ -103,7 +106,7 @@ const MSG_RAPPORTS: Record<string, string> = {
   titre: 'Le titre est obligatoire.',
   date: 'Date au format AAAA-MM-JJ.',
   categorie: 'Catégorie inconnue.',
-  portefeuille: 'Portefeuille inconnu pour ce viewer, ou archivé : choisissez un portefeuille actif, ou tout le dossier.',
+  portefeuille: 'Portefeuille inconnu pour ce client, ou archivé : choisissez un portefeuille actif, ou tout le dossier.',
   trimestre: 'Trimestre invalide : choisissez un trimestre dans la liste.',
 };
 const TRIMESTRES = onglet === 'rapports' ? trimestresProposes(new Date()) : [];
@@ -163,9 +166,15 @@ const rowsCibles = [...cibles, null, null];
 let compteur = 0;
 ---
 <Gestion titre={viewer.nom}>
-  <span class="etiquette">Viewer</span>
+  <span class="etiquette">Client</span>
   <h1>{viewer.nom}</h1>
   <p class="aide">{viewer.email}</p>
+  {ficheRelation && (
+    <nav class="onglets" aria-label="Cette personne">
+      <a href={`/gestionnaire/suivi/${encodeURIComponent(ficheRelation)}`}>Relation</a>
+      <a href={base} aria-current="page">Patrimoine</a>
+    </nav>
+  )}
   {estimation && <p class="aide">Patrimoine estimé : {euros(estimation.avoirs_cents)} (saisi dans le suivi, avant tout arrêté).</p>}
   <div class="actions acces-client">
     <span class={viewer.actif === 1 ? 'aide' : 'aide perime'}>{viewer.actif !== 1 ? 'Accès suspendu' : viewer.statut === 'brouillon' ? 'Invitation pas encore envoyée' : 'Accès ouvert'}</span>
@@ -182,18 +191,18 @@ let compteur = 0;
   </div>
   {retourAcces && <p class={retourAcces[1] ? 'info alerte' : 'info'} role={retourAcces[1] ? 'alert' : 'status'}>{retourAcces[0]}</p>}
   {p.get('cree') === '1' && (
-    <p class="info">Viewer créé. {p.get('envoye') === '1' ? 'Le lien de première connexion a été envoyé.' : "L'envoi du lien a échoué : consultez le journal du serveur."}</p>
+    <p class="info">Client créé. {p.get('envoye') === '1' ? 'Le lien de première connexion a été envoyé.' : "L'envoi du lien a échoué : vous pouvez renvoyer l'invitation."}</p>
   )}
   {p.get('ok') === '1' && <p class="info">Enregistré.</p>}
-  {p.get('ok') === 'document' && <p class="info" role="status">Rapport déposé : le viewer peut le télécharger.</p>}
-  {p.get('ok') === 'trimestre' && <p class="info" role="status">Rapport trimestriel déposé : le viewer le voit en tête de « Stratégie et rapports ».</p>}
+  {p.get('ok') === 'document' && <p class="info" role="status">Rapport déposé : le client peut le télécharger.</p>}
+  {p.get('ok') === 'trimestre' && <p class="info" role="status">Rapport trimestriel déposé : le client le voit en tête de « Stratégie et rapports ».</p>}
   {p.get('ok') === 'trimestre_remplace' && <p class="info" role="status">Rapport trimestriel remplacé : l'ancien fichier de ce trimestre a été retiré.</p>}
   {p.get('ok') === 'supprime' && <p class="info" role="status">Rapport retiré.</p>}
   {p.get('ok') === 'rattache' && <p class="info" role="status">Rapport rattaché : le fichier n’a pas été touché.</p>}
   {erreurRapport && <p class="info alerte" role="alert">{erreurRapport}</p>}
   {erreurs.general && <p class="info alerte">{erreurs.general}</p>}
 
-  <nav class="onglets" aria-label="Onglets du viewer">
+  <nav class="onglets" aria-label="Rubriques du patrimoine">
     {ONGLETS.map(([k, nom]) => <a href={lien(k)} aria-current={onglet === k ? 'page' : undefined}>{nom}</a>)}
   </nav>
 
@@ -331,7 +340,7 @@ let compteur = 0;
 
   {onglet === 'portefeuilles' && (
     <>
-      <p class="aide">Un viewer garde toujours au moins un portefeuille actif. L'ordre fixe celui qui s'affiche en premier. Un portefeuille archivé disparaît de l'espace du viewer et de ses totaux, reste consultable ici, et ne reçoit ni import ni arrêté. Un portefeuille qui contient des enveloppes, des points ou des cibles ne se supprime pas : archivez-le.</p>
+      <p class="aide">Un client garde toujours au moins un portefeuille actif. L'ordre fixe celui qui s'affiche en premier. Un portefeuille archivé disparaît de l'espace client et de ses totaux, reste consultable ici, et ne reçoit ni import ni arrêté. Un portefeuille qui contient des enveloppes, des points ou des cibles ne se supprime pas : archivez-le.</p>
       <form method="post">
         <input type="hidden" name="action" value="pf_maj" />
         <input type="hidden" name="n" value={portefeuilles.length} />
@@ -607,7 +616,7 @@ let compteur = 0;
 
   {onglet === 'mouvements' && (
     <>
-      {sansClos && <p class="info alerte" role="status">{marqueursDeLaListe('statut_mouvement')[0].sans} <a href="/gestionnaire/reglages?onglet=listes&liste=statut_mouvement">Poser le marqueur dans les listes</a>.</p>}
+      {sansClos && <p class="info alerte" role="status">{marqueursDeLaListe('statut_mouvement')[0].sans} <a href="/gestionnaire/reglages?onglet=listes&liste=statut_mouvement">Choisir le statut dans les listes</a>.</p>}
       <form method="post">
         <input type="hidden" name="action" value="mouvement" />
         <div class="grille">
@@ -628,7 +637,6 @@ let compteur = 0;
               <option value="">—</option>
               {STATUTS.map(([k, nom]) => <option value={k} selected={v('statut') === k}>{nom}</option>)}
             </select>
-            <p class="aide">« Exécuté » et « Archivé » forcent En cours = non et étape = 0.</p>
           </div>
           <div class="groupe">
             <label class="etiquette" for="etape">Étape</label>
@@ -664,7 +672,7 @@ let compteur = 0;
   {onglet === 'rapports' && (
     <>
       <h2>Rapport trimestriel</h2>
-      <p class="aide">Le PDF déposé ici apparaît en tête de « Stratégie et rapports » dans l'espace du viewer, avec son trimestre et un bouton de téléchargement. Un seul rapport par trimestre : en déposer un second pour le même trimestre remplace le premier.</p>
+      <p class="aide">Le PDF déposé ici apparaît en tête de « Stratégie et rapports » dans l'espace client, avec son trimestre et un bouton de téléchargement. Un seul rapport par trimestre : en déposer un second pour le même trimestre remplace le premier.</p>
       <form method="post" action={`/gestionnaire/fichiers/rapport-trimestriel?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
         <div class="grille">
           <div class="groupe">
@@ -682,7 +690,7 @@ let compteur = 0;
       </form>
       <hr class="filet" />
       <h2>Autres documents</h2>
-      <p class="aide">Les rapports déposés ici s'affichent dans l'onglet « Stratégie et rapports » de l'espace du viewer, sous l'entité qu'ils visent ; sans portefeuille choisi, ils valent pour tout le dossier. Un portefeuille archivé n'est plus proposé, mais ses rapports restent consultables. PDF seulement, {LIMITE_PDF / 1024 / 1024} Mo au plus ; le type est vérifié sur le contenu du fichier.</p>
+      <p class="aide">Les rapports déposés ici s'affichent dans l'onglet « Stratégie et rapports » de l'espace client, sous l'entité qu'ils visent ; sans portefeuille choisi, ils valent pour tout le dossier. Un portefeuille archivé n'est plus proposé, mais ses rapports restent consultables. PDF seulement, {LIMITE_PDF / 1024 / 1024} Mo au plus ; le type est vérifié sur le contenu du fichier.</p>
       <form method="post" action={`/gestionnaire/fichiers/document?viewer_id=${encodeURIComponent(viewer.id)}`} enctype="multipart/form-data">
         <div class="grille">
           <Champ nom="titre" label="Titre" requis />

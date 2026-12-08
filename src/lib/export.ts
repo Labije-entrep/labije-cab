@@ -1,11 +1,15 @@
 // Exports produits par le serveur, en CSV. Pas de générateur de classeur : le CSV suffit et le paquet
 // du Worker reste léger. Séparateur « ; », UTF-8 avec BOM (Excel en français l'ouvre sans assistant),
-// fins de ligne CRLF. Montants en centimes entiers, dates ISO 8601, comme en base.
+// fins de ligne CRLF. Les fichiers du quotidien (suivi, un contact) se lisent tels quels dans un tableur : montants en euros,
+// dates en JJ/MM/AAAA, libellés des listes et noms au lieu des clés. L'export complet, lui, rend les tables comme en base
+// (centimes, ISO 8601) : c'est une reprise de données, décrite par son LISEZMOI.
 //
 // Toute requête ci-dessous est bornée au locataire : un seul paramètre, l'identifiant du locataire,
 // ou, pour l'export d'un contact, le locataire ET le contact.
 
 import type { Base, Role } from './db';
+import { libellesDe } from './listes';
+import type { Liste } from './listes-defaut';
 import { EVENEMENT, journaliser, type Acteur } from './journal';
 import { EXPORT_COMPLET, aLeRole } from './roles';
 
@@ -15,11 +19,12 @@ type Cellule = string | number | null | undefined;
 // (injection CSV, depuis un nom de contact ou une note saisis par un tiers). On la préfixe d'une apostrophe.
 // Les nombres ne sont jamais préfixés : un montant négatif reste un montant.
 const FORMULE = /^[=+\-@\t\r]/;
+const NOMBRE = /^-?\d+(,\d+)?$/;
 
 function cellule(v: Cellule): string {
   if (v === null || v === undefined) return '';
   let s = String(v);
-  if (typeof v === 'string' && FORMULE.test(s)) s = `'${s}`;
+  if (typeof v === 'string' && FORMULE.test(s) && !NOMBRE.test(s)) s = `'${s}`;
   return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -59,15 +64,15 @@ export const JEUX_SUIVI = {
   contacts: {
     nom: 'contacts',
     sql: `SELECT c.id, c.nom, c.prenom, c.email, c.tel, c.metier, c.structure, ${TYPES_DU_CONTACT} AS types,
-                 c.responsable_id, c.binome_id, c.etape, c.convention, c.convention_le, c.apporteur_id,
+                 c.responsable_id, c.binome_id, c.etape, c.convention, c.convention_le, c.apporteur_id, c.origine,
                  c.relance, c.dernier_echange, c.type_echange, c.avoirs_cents, c.avoirs_le, c.notes,
                  c.viewer_id, c.archive, c.cree_le, c.maj_le
             FROM contact c WHERE c.tenant_id = ? ORDER BY c.nom, c.id`,
   },
   sujets: {
     nom: 'sujets',
-    sql: `SELECT s.id, s.contact_id, c.nom AS contact_nom, s.texte, s.statut, s.echeance, s.origine, s.cree_le, s.fait_le, s.archive
-            FROM sujet s JOIN contact c ON c.id = s.contact_id AND c.tenant_id = s.tenant_id
+    sql: `SELECT s.id, s.contact_id, c.nom AS contact_nom, s.texte, s.statut, s.echeance, s.responsable_id, s.origine, s.cree_le, s.fait_le, s.archive
+            FROM sujet s LEFT JOIN contact c ON c.id = s.contact_id AND c.tenant_id = s.tenant_id
            WHERE s.tenant_id = ? ORDER BY s.cree_le, s.id`,
   },
   echanges: {
@@ -85,15 +90,67 @@ export const JEUX_SUIVI = {
 export type JeuSuivi = keyof typeof JEUX_SUIVI;
 export const estJeuSuivi = (v: string): v is JeuSuivi => Object.prototype.hasOwnProperty.call(JEUX_SUIVI, v);
 
+// ---------------------------------------------------------------- lisible dans un tableur
+
+const DATES = new Set(['date', 'echeance', 'relance', 'dernier_echange', 'convention_le', 'avoirs_le', 'cree_le', 'maj_le', 'fait_le']);
+const OUI_NON = new Set(['archive']);
+const PERSONNES: Record<string, string> = { responsable_id: 'responsable', binome_id: 'binome', apporteur_id: 'apporteur' };
+
+/** 123456 centimes → « 1234,56 » : un nombre pour le tableur, sans séparateur de milliers. */
+const eurosCsv = (cents: number): string => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)},${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+
+const dateCsv = (v: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : v;
+};
+
+type Lecteur = (colonne: string, valeur: Cellule, listeDuType?: Liste) => [string, Cellule];
+
+/** Prépare la traduction d'une colonne : son nom et sa valeur tels qu'on les lit. Tout est borné au locataire. */
+async function lecteur(db: Base, tenantId: string): Promise<Lecteur> {
+  const listes: Liste[] = ['metier', 'type_contact', 'etape', 'statut_sujet', 'type_echange'];
+  const libelles = new Map(await Promise.all(listes.map(async (l) => [l, await libellesDe(db, tenantId, l)] as const)));
+  const { results } = await db
+    .prepare(
+      `SELECT id, nom FROM membre WHERE tenant_id = ?1
+       UNION ALL SELECT id, trim(coalesce(prenom, '') || ' ' || nom) AS nom FROM contact WHERE tenant_id = ?1`,
+    )
+    .bind(tenantId)
+    .all<{ id: string; nom: string }>();
+  const noms = new Map(results.map((r) => [r.id, r.nom]));
+  const lire = (liste: Liste, cle: string): string => libelles.get(liste)?.lire(cle) ?? cle;
+
+  return (colonne, valeur, listeDuType) => {
+    const vide = valeur === null || valeur === undefined || valeur === '';
+    if (colonne.endsWith('_cents')) return [colonne.replace(/_cents$/, '_eur'), vide ? valeur : eurosCsv(Number(valeur))];
+    if (PERSONNES[colonne]) return [PERSONNES[colonne], vide ? valeur : noms.get(String(valeur)) ?? ''];
+    if (colonne === 'viewer_id') return ['espace_client', vide ? 'non' : 'oui'];
+    if (vide) return [colonne, valeur];
+    if (DATES.has(colonne)) return [colonne, dateCsv(String(valeur))];
+    if (OUI_NON.has(colonne)) return [colonne, Number(valeur) ? 'oui' : 'non'];
+    if (colonne === 'types') return [colonne, String(valeur).split(',').map((k) => lire('type_contact', k)).join(', ')];
+    if (colonne === 'metier' || colonne === 'etape') return [colonne, lire(colonne, String(valeur))];
+    if (colonne === 'statut') return [colonne, lire('statut_sujet', String(valeur))];
+    if (colonne === 'type_echange') return [colonne, lire('type_echange', String(valeur))];
+    if (colonne === 'type' && listeDuType) return [colonne, lire(listeDuType, String(valeur))];
+    return [colonne, valeur];
+  };
+}
+
 export async function exportSuivi(db: Base, tenantId: string, jeu: JeuSuivi): Promise<string> {
   const t = await table(db, JEUX_SUIVI[jeu].sql, tenantId);
-  return csv(t.colonnes, t.lignes);
+  const l = await lecteur(db, tenantId);
+  const typeDe: Liste | undefined = jeu === 'echanges' ? 'type_echange' : undefined;
+  return csv(
+    t.colonnes.map((c) => l(c, null)[0]),
+    t.lignes.map((ligne) => ligne.map((v, i) => l(t.colonnes[i], v, typeDe)[1])),
+  );
 }
 
 // ---------------------------------------------------------------- un contact seul (accès RGPD)
 
 /**
- * Tout ce que le cabinet détient sur UN contact, dans un seul fichier : sa fiche, ses notes, ses sujets, ses
+ * Tout ce que le cabinet détient sur UN contact, dans un seul fichier : sa fiche, ses notes, ses tâches, ses
  * échanges. Colonnes : section, id, date, type, statut, echeance, texte. Les lignes « contact » donnent un champ
  * par ligne (type = nom du champ, texte = valeur). Locataire ET contact sont contrôlés dans chaque requête.
  * Renvoie null si le contact n'est pas du locataire.
@@ -102,7 +159,7 @@ export async function exportContact(db: Base, tenantId: string, contactId: strin
   const c = await db
     .prepare(
       `SELECT c.id, c.nom, c.prenom, c.email, c.tel, c.metier, c.structure, ${TYPES_DU_CONTACT} AS types,
-              c.etape, c.convention, c.convention_le, c.relance, c.dernier_echange, c.type_echange,
+              c.etape, c.convention, c.convention_le, c.relance, c.dernier_echange, c.type_echange, c.origine,
               c.avoirs_cents, c.avoirs_le, c.notes, c.archive, c.cree_le, c.maj_le
          FROM contact c WHERE c.id = ? AND c.tenant_id = ?`,
     )
@@ -117,14 +174,17 @@ export async function exportContact(db: Base, tenantId: string, contactId: strin
       .bind(contactId, tenantId).all<Record<string, Cellule>>(),
   ]);
 
+  const l = await lecteur(db, tenantId);
+  const lu = (colonne: string, valeur: Cellule, liste?: Liste): Cellule => l(colonne, valeur, liste)[1];
   const lignes: Cellule[][] = [];
   for (const [champ, valeur] of Object.entries(c)) {
     if (champ === 'notes' || valeur === null) continue;
-    lignes.push(['contact', c.id, null, champ, null, null, valeur]);
+    const [nom, texte] = l(champ, valeur);
+    lignes.push(['contact', c.id, null, nom, null, null, texte]);
   }
   if (c.notes) lignes.push(['notes', c.id, null, null, null, null, c.notes]);
-  for (const s of sujets.results) lignes.push(['sujet', s.id, s.cree_le, s.origine, s.statut, s.echeance, s.texte]);
-  for (const e of echanges.results) lignes.push(['echange', e.id, e.date, e.type, null, null, e.note]);
+  for (const s of sujets.results) lignes.push(['tache', s.id, lu('cree_le', s.cree_le), s.origine, lu('statut', s.statut), lu('echeance', s.echeance), s.texte]);
+  for (const e of echanges.results) lignes.push(['echange', e.id, lu('date', e.date), lu('type', e.type, 'type_echange'), null, null, e.note]);
   return { nom: String(c.nom), csv: csv(['section', 'id', 'date', 'type', 'statut', 'echeance', 'texte'], lignes) };
 }
 

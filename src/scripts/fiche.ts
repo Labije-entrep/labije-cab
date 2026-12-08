@@ -31,10 +31,16 @@ interface Contact {
   etape: string | null;
   archive: number;
   types: string[];
+  notes: string | null;
+  origine: string | null;
+  avoirs_cents: number | null;
+  avoirs_le: string | null;
+  viewer_id: string | null;
 }
 interface Sujet {
   id: string;
   contact_id: string;
+  responsable_id: string | null;
   texte: string;
   statut: string;
   echeance: string | null;
@@ -92,7 +98,7 @@ interface Edition {
   enregistrer: (v: string) => string | null;
 }
 let edition: Edition | null = null;
-const formSujet = { ouvert: false, texte: '', echeance: '', message: '' };
+const formSujet = { ouvert: false, texte: '', echeance: '', responsable: null as string | null, message: '' };
 const formEchange = { ouvert: false, id: '', date: '', type: '', note: '', message: '' };
 let refusSuppression = '';
 
@@ -103,9 +109,20 @@ function aujourdhui(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const jourUtc = (iso: string): number => {
-  const [a, m, j] = iso.split('-').map(Number);
+  // Les dix premiers caractères : une date de clôture reprise d'un ancien jeu peut porter une heure, et la fiche ne doit pas tomber.
+  const [a, m, j] = iso.slice(0, 10).split('-').map(Number);
   return Date.UTC(a, m - 1, j);
 };
+const EUROS = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+/** « 12 345,67 » → 1234567, même règle que la liste (src/scripts/suivi.ts). */
+function lireEuros(s: string): number | null {
+  const m = /^(-?)(\d{1,12})(?:[,.](\d{1,2}))?$/.exec(s.replace(/[\s\u00a0\u202f€]/g, ''));
+  if (!m) return null;
+  const v = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0'));
+  return m[1] && v ? -v : v;
+}
+const formEuros = (cents: number | null | undefined): string =>
+  cents === null || cents === undefined ? '' : `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)},${String(Math.abs(cents) % 100).padStart(2, '0')}`;
 const FORMAT_COURT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const FORMAT_LONG = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const avecAnnee = (iso: string, f: Intl.DateTimeFormat): string =>
@@ -261,7 +278,7 @@ function rendreEtat(): void {
   const el = document.getElementById('fiche-etat');
   if (!el) return;
   let etat = 'ajour';
-  let texte = 'À jour';
+  let texte = 'Tout est enregistré';
   const ops = toutesOps();
   const refus = ops.filter((o) => o.etat === 'refus').length;
   const enAttente = ops.filter((o) => o.etat !== 'refus');
@@ -310,7 +327,7 @@ interface ParamsChamp {
   etiquette: string;
   valeur: string;
   affichage: Enfant;
-  type?: 'text' | 'email' | 'tel' | 'date' | 'select';
+  type?: 'text' | 'email' | 'tel' | 'date' | 'select' | 'textarea';
   options?: [string, string][];
   large?: boolean;
   enregistrer: (v: string) => string | null;
@@ -352,15 +369,20 @@ function champ(p: ParamsChamp): HTMLElement {
       if (k === 'Escape') {
         ev.preventDefault();
         fermerEdition(p.cle, false);
-      } else if (k === 'Enter' && p.type !== 'select') {
+      } else if (k === 'Enter' && p.type !== 'select' && p.type !== 'textarea') {
         ev.preventDefault();
         fermerEdition(p.cle, true);
       }
     },
     onblur: () => fermerEdition(p.cle, true),
   };
-  let saisie: HTMLInputElement | HTMLSelectElement;
-  if (p.type === 'select') {
+  let saisie: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+  if (p.type === 'textarea') {
+    saisie = h('textarea', {
+      ...commun, class: 'champ fiche-saisie large', rows: '4', maxlength: '5000',
+      oninput: (ev: Event) => { e.valeur = (ev.target as HTMLTextAreaElement).value; },
+    }, e.valeur);
+  } else if (p.type === 'select') {
     saisie = h('select', {
       ...commun, class: 'champ fiche-saisie',
       onchange: (ev: Event) => {
@@ -460,6 +482,48 @@ function enteteContact(c: Contact): HTMLElement {
     }))
     : null;
 
+  // La prochaine tâche ouverte, la plus pressante : avec la relance, c'est « ce qu'il reste à faire » avec cette personne.
+  const [prochaine] = sujetsAffiches().filter((x) => !estClos(x)).sort((a, b) => (a.echeance ?? '9999').localeCompare(b.echeance ?? '9999'));
+  const tache = cellule('Prochaine tâche', prochaine
+    ? h('span', {}, prochaine.texte, prochaine.echeance && h('span', { class: `fiche-sous${prochaine.echeance < aujourdhui() ? ' retard' : ''}` },
+      `${dateCourte(prochaine.echeance)}${prochaine.echeance < aujourdhui() ? ' · en retard' : ''}`))
+    : h('span', { class: 'vide' }, 'Aucune'));
+
+  const origine = cellule('Origine', champ({
+    cle: 'contact:origine', etiquette: 'Origine', valeur: c.origine ?? '',
+    affichage: c.origine ? c.origine : h('span', { class: 'vide' }, '—'), enregistrer: maj('origine'),
+  }));
+
+  // Le patrimoine estimé se saisit tant que la personne n'a pas d'espace client ; ensuite il vient de ses arrêtés.
+  const patrimoine = c.viewer_id ? null : cellule('Patrimoine estimé', champ({
+    cle: 'contact:avoirs_cents', etiquette: 'Patrimoine estimé, en euros', valeur: formEuros(c.avoirs_cents),
+    affichage: c.avoirs_cents === null || c.avoirs_cents === undefined
+      ? h('span', { class: 'vide' }, '—')
+      : h('span', {}, EUROS.format(c.avoirs_cents / 100), c.avoirs_le && h('span', { class: 'fiche-sous' }, `au ${dateCourte(c.avoirs_le)}`)),
+    enregistrer: (v) => {
+      const cents = v === '' ? null : lireEuros(v);
+      if (v !== '' && cents === null) return 'Un montant en euros, avec une virgule pour les centimes.';
+      empiler('contact', c.id, 'patch', { avoirs_cents: cents, avoirs_le: cents === null ? null : aujourdhui() });
+      return null;
+    },
+  }));
+
+  const ouvrirSaisie = (champSaisie: string, ouvrir: () => void) => (): void => {
+    ouvrir();
+    rendre();
+    window.setTimeout(() => {
+      const el = document.getElementById(champSaisie);
+      el?.scrollIntoView({ block: 'center' });
+      el?.focus();
+    }, 50);
+  };
+  const gestes = serveur?.peut_ecrire !== false && h('div', { class: 'fiche-gestes' },
+    h('button', {
+      type: 'button', class: 'btn-plein', 'data-f': 'geste:echange',
+      onclick: ouvrirSaisie('fe-note', () => Object.assign(formEchange, { ouvert: true, id: '', date: aujourdhui(), note: '', message: '' })),
+    }, 'Noter un échange'),
+    h('button', { type: 'button', class: 'btn', 'data-f': 'geste:tache', onclick: ouvrirSaisie('fs-texte', () => { formSujet.ouvert = true; }) }, 'Nouvelle tâche'));
+
   return h('div', {},
     h('div', { class: 'fiche-tete' },
       h('div', {},
@@ -468,7 +532,20 @@ function enteteContact(c: Contact): HTMLElement {
           texte('structure', 'Structure', '+ structure'), ' · ', email, ' · ', texte('tel', 'Téléphone', '+ téléphone', 'tel')),
         marque('contact', c.id)),
       types),
-    h('div', { class: 'fiche-bandeau' }, parMembre('responsable_id', 'En charge', true), parMembre('binome_id', 'Binôme', false), etape, apportPar, relance));
+    gestes,
+    h('div', { class: 'fiche-bandeau' }, etape, tache, relance, parMembre('responsable_id', 'En charge', true), patrimoine, origine, apportPar,
+      parMembre('binome_id', 'Binôme', false)));
+}
+
+function blocNotes(c: Contact): HTMLElement {
+  return h('section', { class: 'fiche-bloc', 'aria-labelledby': 'fiche-h-notes' },
+    h('div', { class: 'fiche-bloc-tete' }, h('h2', { id: 'fiche-h-notes' }, 'Notes')),
+    h('div', { class: 'fiche-notes' },
+      champ({
+        cle: 'contact:notes', etiquette: 'Notes', valeur: c.notes ?? '', type: 'textarea',
+        affichage: c.notes ? c.notes : h('span', { class: 'vide' }, '+ ajouter une note'),
+        enregistrer: (v) => { empiler('contact', c.id, 'patch', { notes: v === '' ? null : v }); return null; },
+      })));
 }
 
 function cellule(etiquette: string, contenu: Enfant): HTMLElement {
@@ -511,7 +588,7 @@ function blocSujets(): HTMLElement {
       }, libelle('statut_sujet', s.statut)),
       h('span', { class: 'fiche-sujet' },
         champ({
-          cle: `sujet:${s.id}:texte`, etiquette: 'Texte du sujet', valeur: s.texte, large: true, affichage: s.texte,
+          cle: `sujet:${s.id}:texte`, etiquette: 'Texte de la tâche', valeur: s.texte, large: true, affichage: s.texte,
           enregistrer: (v) => (v === '' ? 'Le texte est requis.' : majSujet('texte')(v)),
         }),
         h('span', { class: 'fiche-sous' },
@@ -522,30 +599,44 @@ function blocSujets(): HTMLElement {
             enregistrer: (v) => (v !== '' && !dateValide(v) ? 'Date invalide.' : majSujet('echeance')(v)),
           }),
           retard && h('span', { class: 'alerte' }, ' · en retard'),
+          ' · Responsable ',
+          champ({
+            cle: `sujet:${s.id}:responsable_id`, etiquette: 'Responsable', valeur: s.responsable_id ?? '', type: 'select',
+            options: serveur!.membres.filter((m) => m.actif === 1 || m.id === s.responsable_id).map((m): [string, string] => [m.id, m.nom]),
+            affichage: serveur!.membres.find((m) => m.id === s.responsable_id)?.nom ?? h('span', { class: 'vide' }, 'personne'),
+            enregistrer: majSujet('responsable_id'),
+          }),
           fait && s.fait_le && ` · clos le ${dateCourte(s.fait_le)}`,
           s.origine && ` · ${provenance(s.origine)}`,
-          ' ', boutonSuppression('sujet', s.id, `Supprimer le sujet « ${s.texte} » ?`)),
+          ' ', boutonSuppression('sujet', s.id, `Supprimer la tâche « ${s.texte} » ?`)),
         marque('sujet', s.id)),
     );
   });
 
   return h('section', { class: 'fiche-bloc', 'aria-labelledby': 'fiche-h-sujets' },
     h('div', { class: 'fiche-bloc-tete' },
-      h('h2', { id: 'fiche-h-sujets' }, 'Sujets'),
+      h('h2', { id: 'fiche-h-sujets' }, 'Tâches'),
       h('button', {
         type: 'button', class: 'fiche-ajout', 'data-f': 'sujet:ajouter', 'aria-expanded': formSujet.ouvert ? 'true' : 'false',
         onclick: () => { formSujet.ouvert = !formSujet.ouvert; formSujet.message = ''; rendre(); },
       }, formSujet.ouvert ? 'Fermer' : '+ Ajouter')),
     formSujet.ouvert && formulaireSujet(),
-    lignes.length ? h('div', {}, ...lignes) : h('p', { class: 'fiche-vide' }, 'Aucun sujet pour ce contact.'));
+    lignes.length ? h('div', {}, ...lignes) : h('p', { class: 'fiche-vide' }, 'Aucune tâche pour cette personne.'));
 }
+
+/** Le responsable choisi ; sans choix, celui qui suit la personne (un membre actif). */
+const responsableSaisi = (): string => {
+  if (formSujet.responsable !== null) return formSujet.responsable;
+  const suivi = contactAffiche()?.responsable_id;
+  return serveur?.membres.some((m) => m.id === suivi && m.actif === 1) ? suivi! : '';
+};
 
 function formulaireSujet(): HTMLElement {
   const statuts = liste('statut_sujet');
   const form = h('form', { class: 'fiche-formulaire', novalidate: true },
     h('div', { class: 'grille' },
       h('div', { class: 'groupe' },
-        h('label', { class: 'etiquette', for: 'fs-texte' }, 'Sujet'),
+        h('label', { class: 'etiquette', for: 'fs-texte' }, 'À faire'),
         h('input', {
           class: 'champ', id: 'fs-texte', 'data-f': 'fs:texte', value: formSujet.texte, autocomplete: 'off',
           oninput: (e) => { formSujet.texte = (e.target as HTMLInputElement).value; },
@@ -555,7 +646,14 @@ function formulaireSujet(): HTMLElement {
         h('input', {
           class: 'champ', id: 'fs-echeance', 'data-f': 'fs:echeance', type: 'date', value: formSujet.echeance,
           oninput: (e) => { formSujet.echeance = (e.target as HTMLInputElement).value; },
-        }))),
+        })),
+      h('div', { class: 'groupe' },
+        h('label', { class: 'etiquette', for: 'fs-responsable' }, 'Responsable'),
+        h('select', {
+          class: 'champ', id: 'fs-responsable', 'data-f': 'fs:responsable',
+          onchange: (e) => { formSujet.responsable = (e.target as HTMLSelectElement).value; },
+        }, h('option', { value: '' }, 'Personne'),
+        ...serveur!.membres.filter((m) => m.actif === 1).map((m) => h('option', { value: m.id, selected: responsableSaisi() === m.id }, m.nom))))),
     formSujet.message && h('p', { class: 'erreur', role: 'alert' }, formSujet.message),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn-plein', 'data-f': 'fs:envoyer' }, 'Ajouter')));
   form.addEventListener('submit', (e) => {
@@ -563,12 +661,14 @@ function formulaireSujet(): HTMLElement {
     const texte = formSujet.texte.trim();
     if (!texte) { formSujet.message = 'Le texte est requis.'; rendre(); return; }
     if (formSujet.echeance && !dateValide(formSujet.echeance)) { formSujet.message = 'Échéance invalide.'; rendre(); return; }
-    if (statuts.length === 0) { formSujet.message = 'Aucun statut n’est défini pour les sujets.'; rendre(); return; }
+    if (statuts.length === 0) { formSujet.message = 'Aucun statut n’est défini pour les tâches.'; rendre(); return; }
     const cle = `tmp-${++nTemp}`;
     const nouveau: Corps = { contact_id: ID, texte, statut: statuts[0].cle };
     if (formSujet.echeance) nouveau.echeance = formSujet.echeance;
+    const responsable = responsableSaisi();
+    if (responsable) nouveau.responsable_id = responsable;
     provisoiresSujets.push({
-      id: cle, contact_id: ID, texte, statut: statuts[0].cle, echeance: formSujet.echeance || null, origine: null,
+      id: cle, contact_id: ID, texte, responsable_id: responsable || null, statut: statuts[0].cle, echeance: formSujet.echeance || null, origine: null,
       cree_le: new Date().toISOString(), fait_le: null, archive: 0,
     });
     formSujet.texte = '';
@@ -611,10 +711,10 @@ function blocEchanges(): HTMLElement {
           if (formEchange.ouvert && !formEchange.date) formEchange.date = aujourdhui();
           rendre();
         },
-      }, formEchange.ouvert ? 'Fermer' : '+ Journaliser')),
+      }, formEchange.ouvert ? 'Fermer' : '+ Ajouter')),
     refusSuppression && h('p', { class: 'erreur', role: 'alert' }, refusSuppression),
     formEchange.ouvert && formulaireEchange(),
-    lignes.length ? h('div', {}, ...lignes) : h('p', { class: 'fiche-vide' }, 'Aucun échange journalisé.'));
+    lignes.length ? h('div', {}, ...lignes) : h('p', { class: 'fiche-vide' }, 'Aucun échange noté.'));
 }
 
 function formulaireEchange(): HTMLElement {
@@ -645,7 +745,7 @@ function formulaireEchange(): HTMLElement {
         oninput: (e) => { formEchange.note = (e.target as HTMLTextAreaElement).value; },
       }, formEchange.note)),
     formEchange.message && h('p', { class: 'erreur', role: 'alert' }, formEchange.message),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn-plein', 'data-f': 'fe:envoyer' }, formEchange.id ? 'Enregistrer la correction' : 'Journaliser')));
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn-plein', 'data-f': 'fe:envoyer' }, formEchange.id ? 'Enregistrer la correction' : 'Enregistrer l’échange')));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const corrige = { date: formEchange.date, type: formEchange.type };
@@ -701,7 +801,7 @@ function rendreMaintenant(): void {
 
   enRendu = true;
   try {
-    racine.replaceChildren(enteteContact(c), blocSujets(), blocEchanges());
+    racine.replaceChildren(enteteContact(c), blocNotes(c), blocSujets(), blocEchanges());
   } finally {
     enRendu = false;
   }

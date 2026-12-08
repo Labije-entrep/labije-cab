@@ -6,7 +6,7 @@ import { introuvable } from '../../../lib/passerelle';
 
 export const prerender = false;
 
-/** Export CSV d'un jeu du suivi : contacts, sujets, echanges, actus. Personnel du cabinet, locataire de l'hôte. */
+/** Export CSV d'un jeu du suivi : contacts, tâches (`sujets`), echanges, actus. Personnel du cabinet, locataire de l'hôte. */
 export const GET: APIRoute = async (ctx) => {
   const { utilisateur, tenant } = ctx.locals;
   if (!utilisateur || !tenant || utilisateur.tenant_id !== tenant.id) return introuvable();
@@ -18,7 +18,7 @@ export const GET: APIRoute = async (ctx) => {
   return new Response(corps, {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${jeu}.csv"`,
+      'Content-Disposition': `attachment; filename="${jeu === 'sujets' ? 'taches' : jeu}.csv"`,
       'X-Content-Type-Options': 'nosniff',
     },
   });

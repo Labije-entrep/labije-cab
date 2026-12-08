@@ -13,7 +13,7 @@ import { contratEnCours } from '../../lib/contrat';
 import { phraseCreationAcces, type PhraseDepassement } from '../../lib/depassement';
 import { bonDeLaPeriodeEstEmis } from '../../lib/facturation';
 import type { Role } from '../../lib/db';
-import { ACCES_CABINET, ACCES_FACTURABLES } from '../../lib/roles';
+import { ACCES_CABINET, ACCES_FACTURABLES, EXPORT_COMPLET_CABINET, aLeRole } from '../../lib/roles';
 import { marqueursDeLaListe } from '../../lib/marqueurs';
 import {
   LISTES, ajouterValeur, enregistrerListe, listeConnue, marqueursManquants, supprimerValeur, valeursAdmin,
@@ -24,7 +24,7 @@ import {
   enregistrerPersonnalisation, formSeuil, identiteDe, membresAdmin, mentionsDe, personnalisationDe, seuilsSaisis, symbolesParDefaut, symbolesReglage,
 } from '../../lib/reglages';
 
-// Réglages du cabinet (lot 09), réservés à l'associé (et au support de l'éditeur, qui se comporte comme lui) : listes, seuils, membres, identité, mentions légales.
+// Réglages du cabinet (lot 09), réservés à l'associé (et au support de l'éditeur, qui se comporte comme lui) : listes, seuils, membres, identité, mentions légales, exports.
 const c = contexte(Astro, { reglages: true });
 if (c instanceof Response) return c;
 const { db, tenant } = c;
@@ -185,9 +185,9 @@ const themeActuel = identiteThemeValide;
 
       <h2>{infoListe.titre}</h2>
       <p class="aide">{infoListe.sert}</p>
-      <p class="aide">{infoListe.terminal}</p>
+      {infoListe.terminal && <p class="aide">{infoListe.terminal}</p>}
       {listeId === 'etape' && (
-        <p class="info alerte">Ne marquez pas terminale une étape de réussite, la signature par exemple : elle serait mise en retrait avec les abandons.</p>
+        <p class="info alerte">Ne cochez « Sortie » que pour un abandon : une étape de réussite, la signature par exemple, serait mise en retrait avec les abandons.</p>
       )}
       {defsMarqueurs.length > 0 && (
         <ul class="aide" style="padding-left: var(--espace)">
@@ -195,7 +195,7 @@ const themeActuel = identiteThemeValide;
         </ul>
       )}
       {manquants.map((d) => (
-        <p class="info alerte" role="status">Aucune valeur active ne porte le marqueur <strong>{d.libelle}</strong> : {d.sans}</p>
+        <p class="info alerte" role="status">Aucune valeur active n’a le rôle <strong>{d.libelle}</strong> : {d.sans}</p>
       ))}
       {valeursListe.length > 0 && nbActives === 0 && (
         <p class="info alerte" role="status">Aucune valeur n’est active : les listes déroulantes qui s’appuient sur cette liste seront vides.</p>
@@ -210,8 +210,8 @@ const themeActuel = identiteThemeValide;
             <thead>
               <tr>
                 <th>Libellé</th><th>Actif</th>
-                {infoListe.terminable && <th>Terminal</th>}
-                {defsMarqueurs.length > 0 && <th>Marqueur</th>}
+                {infoListe.terminable && <th>{listeId === 'etape' ? 'Sortie' : 'Clôt'}</th>}
+                {defsMarqueurs.length > 0 && <th>Rôle</th>}
                 <th>Utilisée</th><th>Ordre</th><th></th>
               </tr>
             </thead>
@@ -222,15 +222,14 @@ const themeActuel = identiteThemeValide;
                     {erreurs[`l${i}`] && <p class="erreur">{erreurs[`l${i}`]}</p>}
                     <input type="hidden" name={`l${i}_cle`} value={x.cle} />
                     <input class="champ" name={`l${i}_libelle`} value={v(`l${i}_libelle`, x.libelle)} aria-label={`Libellé de ${x.libelle}`} maxlength="80" />
-                    <span class="aide" style="font-family: var(--mono)">{x.cle}</span>
                   </td>
                   <td><input type="checkbox" name={`l${i}_actif`} value="1" checked={coche(`l${i}_actif`, x.actif === 1)} aria-label={`${x.libelle} : actif`} /></td>
                   {infoListe.terminable && (
-                    <td><input type="checkbox" name={`l${i}_terminal`} value="1" checked={coche(`l${i}_terminal`, x.terminal === 1)} aria-label={`${x.libelle} : terminal`} /></td>
+                    <td><input type="checkbox" name={`l${i}_terminal`} value="1" checked={coche(`l${i}_terminal`, x.terminal === 1)} aria-label={`${x.libelle} : ${listeId === 'etape' ? 'sortie' : 'clôt'}`} /></td>
                   )}
                   {defsMarqueurs.length > 0 && (
                     <td>
-                      <select class="champ" name={`l${i}_marqueur`} aria-label={`Marqueur de ${x.libelle}`}>
+                      <select class="champ" name={`l${i}_marqueur`} aria-label={`Rôle de ${x.libelle}`}>
                         <option value="">—</option>
                         {defsMarqueurs.map((d) => <option value={d.id} selected={v(`l${i}_marqueur`, x.marqueur ?? '') === d.id}>{d.libelle}</option>)}
                       </select>
@@ -251,14 +250,14 @@ const themeActuel = identiteThemeValide;
             </tbody>
           </table>
         </div>
-        <p class="aide">Une valeur utilisée ne se supprime jamais : décochez « Actif ». Elle disparaît des listes déroulantes et reste lisible partout où elle est déjà posée. La clé, en gris, ne change jamais.</p>
+        <p class="aide">Une valeur utilisée ne se supprime jamais : décochez « Actif ». Elle disparaît des listes déroulantes et reste lisible partout où elle est déjà posée.</p>
       </form>
 
       <hr class="filet" />
       <form method="post" action={`/gestionnaire/reglages?onglet=listes&liste=${listeId}`} style="max-width: 32rem">
         <input type="hidden" name="action" value="liste_ajouter" />
         <input type="hidden" name="liste" value={listeId} />
-        <Champ nom="nouveau_libelle" label="Nouvelle valeur" valeur={v('nouveau_libelle')} erreur={erreurs.nouveau} aide="Elle s’ajoute à la fin de la liste, active et sans marqueur." />
+        <Champ nom="nouveau_libelle" label="Nouvelle valeur" valeur={v('nouveau_libelle')} erreur={erreurs.nouveau} aide="Elle s’ajoute à la fin de la liste, active et sans rôle particulier." />
         <div class="actions"><button class="btn" type="submit">Ajouter</button></div>
       </form>
     </>
@@ -398,6 +397,26 @@ const themeActuel = identiteThemeValide;
         </div>
         <div class="actions"><button class="btn" type="submit">Créer l’accès</button></div>
       </form>
+    </>
+  )}
+
+  {onglet === 'exports' && (
+    <>
+      <p class="aide">Des fichiers qui s’ouvrent dans un tableur (Excel, Numbers, LibreOffice) : montants en euros, dates au format jour/mois/année.</p>
+      <div class="actions">
+        <a class="btn" href="/gestionnaire/export/contacts" download>Contacts</a>
+        <a class="btn" href="/gestionnaire/export/sujets" download>Tâches</a>
+        <a class="btn" href="/gestionnaire/export/echanges" download>Échanges</a>
+        <a class="btn" href="/gestionnaire/export/actus" download>Actus</a>
+      </div>
+      {aLeRole(c.utilisateur.role, EXPORT_COMPLET_CABINET) && (
+        <>
+          <hr class="filet" />
+          <h2>Tout le cabinet</h2>
+          <p class="aide">L’ensemble des données du cabinet en un fichier compressé, pour les reprendre ailleurs ou en fin de contrat. Chaque téléchargement est enregistré.</p>
+          <div class="actions"><a class="btn" href="/gestionnaire/export/locataire" download>Télécharger tout le cabinet</a></div>
+        </>
+      )}
     </>
   )}
 

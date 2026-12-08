@@ -169,13 +169,13 @@ test('renommer les clés des neuf listes : indicateurs, filtres, liste, kanban e
 
   // Le décor n'est pas vide : chaque vue a de quoi montrer, sinon l'égalité ne prouverait rien.
   assert.equal(avant.kpis.length, 8);
-  assert.match(avant.kpis[2], /^2 En cours$/, 'deux sujets « en cours » comptés (celui du contact archivé ne l\'est pas)');
-  assert.match(avant.kpis[3], /^1 En attente$/);
-  assert.match(avant.kpis[1], /^6 Sujets ouverts$/);
-  assert.match(avant.kpis[4], /^2 En retard$/);
+  assert.match(avant.kpis[5], /^2 En cours$/, 'deux sujets « en cours » comptés (celui du contact archivé ne l\'est pas)');
+  assert.match(avant.kpis[6], /^1 En attente$/);
+  assert.match(avant.kpis[4], /^6 Tâches ouvertes$/);
+  assert.match(avant.kpis[0], /^2 Tâches en retard$/);
   assert.match(avant.kanban, /À faire 3/, 's3, s7 et le sujet du décor');
   assert.match(avant.kanban, /Fait 2/);
-  assert.match(avant.kanban, /1 sujet clos plus ancien/, 'le sujet clos depuis 90 jours est compté, pas affiché');
+  assert.match(avant.kanban, /1 tâche close plus ancienne/, 'le sujet clos depuis 90 jours est compté, pas affiché');
   assert.match(avant.parcours, /Sans étape/);
   assert.match(avant.parcours, /Perdu/);
   assert.match(avant.parcours, /Sortie/);
@@ -236,12 +236,12 @@ test('après renommage, les écritures suivent : les anciennes clés sont refus�
 
 test('un marqueur se pose où le cabinet veut : l\'indicateur suit la valeur marquée, pas le nom', async () => {
   const avant = await ouvrir();
-  assert.match(avant.kpis[2], /^2 En cours$/);
+  assert.match(avant.kpis[5], /^2 En cours$/);
   // Le marqueur « En cours » passe de « En cours » à « À faire » : l'indicateur compte alors les sujets « À faire » (s3, s7, hors archivés).
   db.exec("UPDATE liste_valeur SET marqueur = NULL WHERE tenant_id = ? AND liste = 'statut_sujet' AND cle = 'encours'", a.id);
   db.exec("UPDATE liste_valeur SET marqueur = 'en_cours' WHERE tenant_id = ? AND liste = 'statut_sujet' AND cle = 'afaire'", a.id);
   const apres = await ouvrir();
-  assert.match(apres.kpis[2], /^3 En cours$/, 'trois sujets « À faire » : s3, s7 et celui du décor');
+  assert.match(apres.kpis[5], /^3 En cours$/, 'trois sujets « À faire » : s3, s7 et celui du décor');
   assert.notEqual(apres.filtres.encours, avant.filtres.encours, 'et ce ne sont pas les mêmes contacts');
   assert.ok(apres.filtres.encours.includes('BOB') && apres.filtres.encours.includes('GINA') && apres.filtres.encours.includes('CONTACT A'));
   assert.ok(avant.filtres.encours.includes('ALICE') && avant.filtres.encours.includes('CHLOÉ'));
@@ -250,16 +250,16 @@ test('un marqueur se pose où le cabinet veut : l\'indicateur suit la valeur mar
 test('sans valeur qui porte le marqueur, l\'indicateur le dit au lieu d\'afficher un zéro ; le parcours aussi', async () => {
   db.exec("UPDATE liste_valeur SET marqueur = NULL WHERE tenant_id = ? AND liste IN ('statut_sujet', 'type_contact')", a.id);
   const v = await ouvrir();
-  assert.match(v.kpis[2], /Aucun statut n’est marqué « Indicateur En cours »/);
-  assert.match(v.kpis[3], /Aucun statut n’est marqué « Indicateur En attente »/);
+  assert.match(v.kpis[5], /Aucun statut n’est marqué « Indicateur En cours »/);
+  assert.match(v.kpis[6], /Aucun statut n’est marqué « Indicateur En attente »/);
   assert.ok(!('encours' in v.filtres) && !('attente' in v.filtres), 'pas de bouton, pas de filtre');
-  assert.match(v.kpis[1], /^6 Sujets ouverts$/, 'les autres indicateurs ne dépendent pas des marqueurs');
+  assert.match(v.kpis[4], /^6 Tâches ouvertes$/, 'les autres indicateurs ne dépendent pas des marqueurs');
   assert.match(v.parcours, /Aucun type de contact n’est marqué « Alimente le parcours »/);
   // Désactiver la valeur qui porte le marqueur retire le rôle : même message.
   db.exec("UPDATE liste_valeur SET marqueur = 'en_cours' WHERE tenant_id = ? AND liste = 'statut_sujet' AND cle = 'encours'", a.id);
-  assert.match((await ouvrir()).kpis[2], /^2 En cours$/);
+  assert.match((await ouvrir()).kpis[5], /^2 En cours$/);
   db.exec("UPDATE liste_valeur SET actif = 0 WHERE tenant_id = ? AND liste = 'statut_sujet' AND cle = 'encours'", a.id);
-  assert.match((await ouvrir()).kpis[2], /Aucun statut n’est marqué/);
+  assert.match((await ouvrir()).kpis[5], /Aucun statut n’est marqué/);
   assert.deepEqual((await marqueursDe(db, a.id)).statut_sujet ?? {}, {}, 'une valeur désactivée ne porte plus son rôle');
 });
 
@@ -270,8 +270,8 @@ test('la valeur terminale vient de la table, pas du nom : un statut marqué term
   db.exec("UPDATE liste_valeur SET terminal = 0 WHERE tenant_id = ? AND liste = 'statut_sujet' AND cle = 'fait'", a.id);
   assert.deepEqual(await terminauxDe(db, a.id), { etape: ['perdu'], statut_sujet: ['attente'] });
   const apres = await ouvrir();
-  assert.notEqual(apres.kpis[1], avant.kpis[1]);
-  assert.match(apres.kpis[1], /^8 Sujets ouverts$/, 's2 est clos ; s4, s5 et s8 sont rouverts : 6 − 1 + 3 = 8');
+  assert.notEqual(apres.kpis[4], avant.kpis[4]);
+  assert.match(apres.kpis[4], /^8 Tâches ouvertes$/, 's2 est clos ; s4, s5 et s8 sont rouverts : 6 − 1 + 3 = 8');
   assert.notEqual(apres.kanban, avant.kanban);
 });
 
@@ -280,5 +280,5 @@ test('un serveur lent ne change rien : la page est attendue sur le signal du des
   // « le script n'a rien dessiné », puis le script en retard dessinait dans la page du test suivant. Un serveur lent le reproduit à coup sûr.
   const lent = await ouvrir(120);
   assert.deepEqual(lent.kpis, (await ouvrir()).kpis);
-  assert.match(lent.kpis[2], /^2 En cours$/);
+  assert.match(lent.kpis[5], /^2 En cours$/);
 });

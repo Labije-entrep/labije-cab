@@ -68,11 +68,11 @@ export const SEUILS: DefSeuil[] = [
   },
   {
     cle: 'seuil_arrete', champ: 'arrete', libelle: 'Arrêté périmé au-delà de', unite: 'jours', defaut: REPLI.arrete, centiemes: false,
-    aide: 'Au-delà, la date d’arrêté d’un portefeuille passe en rouge, le tableau de bord le signale et la fiche propose un sujet.',
+    aide: 'Au-delà, la date d’arrêté d’un portefeuille passe en rouge, le tableau de bord le signale et la fiche propose une tâche.',
   },
   {
     cle: 'seuil_ecart_bp', champ: 'ecart', libelle: 'Écart d’allocation au-delà de', unite: 'points de pourcentage', defaut: REPLI_ECART_BP, centiemes: true,
-    aide: 'Une classe dont la part réelle s’écarte de sa cible de plus que cela est signalée sur la fiche, qui propose un sujet.',
+    aide: 'Une classe dont la part réelle s’écarte de sa cible de plus que cela est signalée sur la fiche, qui propose une tâche.',
   },
 ];
 

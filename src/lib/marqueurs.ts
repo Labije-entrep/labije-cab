@@ -81,8 +81,8 @@ export const MARQUEURS: Record<ListeMarquee, DefMarqueur[]> = {
       id: MARQUEUR.DEFAUT,
       libelle: 'Type par défaut',
       unique: true,
-      effet: 'Le type du portefeuille créé avec un nouveau viewer ou à la promotion d’un contact.',
-      sans: 'Un nouveau viewer ne peut pas être créé, ni un contact promu : le portefeuille de départ n’aurait pas de type.',
+      effet: 'Le type du portefeuille créé avec un nouveau client ou un nouvel espace client.',
+      sans: 'Aucun nouveau client ne peut être créé : le portefeuille de départ n’aurait pas de type.',
     },
   ],
   etape: [

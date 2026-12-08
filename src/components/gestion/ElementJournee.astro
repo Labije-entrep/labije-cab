@@ -1,0 +1,52 @@
+---
+// Une ligne de « Aujourd'hui » : une tâche ou une relance. Les formulaires postent sur la page elle-même.
+import { dateCourte } from '../../lib/format';
+import type { Element } from '../../lib/journee';
+
+interface Props {
+  element: Element;
+  membres: { id: string; nom: string }[];
+  ecrit: boolean;
+}
+const { element: x, membres, ecrit } = Astro.props;
+const couleurMembre = (v: string): string => (/^serie-[1-5]$/.test(v) ? `var(--${v})` : v);
+const fiche = x.contactId ? `/gestionnaire/suivi/${encodeURIComponent(x.contactId)}` : null;
+---
+<li class="jour-ligne">
+  {ecrit && (
+    <form method="post">
+      <input type="hidden" name="action" value={x.genre === 'tache' ? 'tache_faite' : 'relance_faite'} />
+      <input type="hidden" name="id" value={x.id} />
+      <button class="btn jour-fait" type="submit" aria-label={`Fait : ${x.texte}${x.contact ? ` (${x.contact})` : ''}`}>Fait</button>
+    </form>
+  )}
+  <div class="jour-texte">
+    <span>{x.texte}{x.genre === 'relance' && x.contact ? ` ${x.contact}` : ''}</span>
+    <span class="jour-sous">
+      {x.date ? dateCourte(x.date) : 'Sans date'}
+      {fiche && <> · <a href={fiche}>{x.genre === 'relance' ? 'Ouvrir la fiche' : x.contact}</a></>}
+      {x.responsable && <> · <span class="jour-qui"><i style={`background-color:${couleurMembre(x.responsable.couleur)}`} aria-hidden="true">{x.responsable.initiale}</i>{x.responsable.nom}</span></>}
+    </span>
+    {ecrit && x.genre === 'tache' && (
+      <details class="jour-modif">
+        <summary>Modifier</summary>
+        <form method="post" class="jour-form">
+          <input type="hidden" name="action" value="tache_modifier" />
+          <input type="hidden" name="id" value={x.id} />
+          <input class="champ jour-large" name="texte" value={x.texte} aria-label="Tâche" required />
+          <input class="champ" type="date" name="echeance" value={x.date ?? ''} aria-label="Échéance" />
+          <select class="champ" name="responsable_id" aria-label="En charge">
+            <option value="">En charge : personne</option>
+            {membres.map((m) => <option value={m.id} selected={m.id === x.responsableId}>{m.nom}</option>)}
+          </select>
+          <button class="btn" type="submit">Enregistrer</button>
+        </form>
+        <form method="post" data-confirmer={`Supprimer la tâche « ${x.texte} » ?`}>
+          <input type="hidden" name="action" value="tache_supprimer" />
+          <input type="hidden" name="id" value={x.id} />
+          <button class="btn" type="submit">Supprimer la tâche</button>
+        </form>
+      </details>
+    )}
+  </div>
+</li>

@@ -1,0 +1,73 @@
+---
+export const prerender = false;
+import Gestion from '../../layouts/Gestion.astro';
+import { contexte, viewersResumes, dernierImport, seuilArrete } from '../../lib/gestion';
+import { seuilsDe } from '../../lib/suivi';
+import { euros, dateCourte } from '../../lib/format';
+import { signeBp, teinte } from '../../lib/espace';
+import { CABINET_ECRIT, aLeRole } from '../../lib/roles';
+
+const c = contexte(Astro);
+if (c instanceof Response) return c;
+
+const clients = await viewersResumes(c.db, c.tenant.id);
+const dernier = await dernierImport(c.db, c.tenant.id);
+const seuil = seuilArrete((await seuilsDe(c.db, c.tenant.id)).arrete); // réglage « arrêté périmé » du cabinet (45 jours par défaut)
+const encours = clients.reduce((s, v) => s + v.encours, 0);
+const actifs = clients.filter((v) => v.actif === 1).length;
+const arretes = clients.map((v) => v.arrete).filter((d): d is string => !!d).sort();
+const derniere = arretes.length ? arretes[arretes.length - 1] : null;
+const importe = Astro.url.searchParams.get('importe') === '1';
+const ecrit = aLeRole(c.utilisateur.role, CABINET_ECRIT);
+const lien = (id: string, suite = '') => `/gestionnaire/viewers/${encodeURIComponent(id)}${suite}`;
+---
+<Gestion titre="Clients">
+  <h1>Clients</h1>
+  {importe && <p class="info">Import enregistré.</p>}
+  {ecrit && (
+    <div class="actions">
+      <a class="btn-plein" href="/gestionnaire/viewers/nouveau">Nouveau client</a>
+      <a class="btn" href="/gestionnaire/import">Importer un CSV</a>
+    </div>
+  )}
+
+  <div class="kpis">
+    <div class="kpi"><span class="etiquette">Encours clients</span><span class="chiffre">{euros(encours)}</span></div>
+    <div class="kpi"><span class="etiquette">Clients</span><span class="chiffre">{clients.length}</span></div>
+    <div class="kpi"><span class="etiquette">Accès ouverts</span><span class="chiffre">{actifs} / {clients.length}</span></div>
+    <div class="kpi"><span class="etiquette">Dernière valorisation</span><span class="chiffre">{derniere ? dateCourte(derniere) : '—'}</span></div>
+  </div>
+
+  {
+    clients.length === 0 ? (
+      <p>Aucun client pour l'instant. <a href="/gestionnaire/viewers/nouveau">Créer le premier</a>.</p>
+    ) : (
+      <div class="defile">
+        <table class="table">
+          <thead>
+            <tr><th>Nom</th><th class="num">Encours</th><th class="num">Perf. du mois</th><th>Arrêté au</th><th>Accès</th></tr>
+          </thead>
+          <tbody>
+            {clients.map((v) => (
+              <tr>
+                <td><a href={lien(v.id)}>{v.nom}</a></td>
+                <td class="num">
+                  {euros(v.encours)}
+                  {v.divergence && (
+                    <>{' '}<a class="perime" href={lien(v.id)} title={`Le dernier point d'historique (${euros(v.divergence.pointCents)} au ${dateCourte(v.divergence.date)}) diffère des enveloppes.`}>⚠ écart</a></>
+                  )}
+                  {v.nbEnveloppes === 0 && <>{' '}<a class="perime" href={lien(v.id, '?onglet=arrete')}>aucune enveloppe</a></>}
+                </td>
+                <td class={`num ${teinte(v.perfBp)}`}>{v.perfBp === null ? '—' : signeBp(v.perfBp)}</td>
+                <td class={!v.arrete || v.arrete < seuil ? 'perime' : undefined}>{v.arrete ? dateCourte(v.arrete) : 'Aucun'}</td>
+                <td>{v.actif === 1 ? 'Ouvert' : 'Suspendu'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
+  <p class="aide">{dernier ? `Dernier import CSV : ${dernier.nom_fichier} — ${dernier.lignes} ligne${dernier.lignes > 1 ? 's' : ''}, le ${dateCourte(dernier.cree_le)}.` : 'Aucun import CSV pour l’instant.'}</p>
+</Gestion>

@@ -111,6 +111,8 @@ const series = await lireSeries(db, symboles, date);
 const lienMarches = (p: Periode, c: boolean): string => `/gestionnaire/actus?date=${date}&p=${p}${c ? '&cmp=1' : ''}#actu-marches`;
 const retour = MESSAGES[Astro.url.searchParams.get('ok') ?? ''] ?? null;
 const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
+// L'absence de configuration est dite par le bandeau, en clair : son incident, écrit pour l'exploitant, ne s'affiche pas ici.
+const pannes = incidents.filter((i) => !i.detail?.includes('COURS_API_KEY'));
 ---
 <Gestion titre="Actus">
   <span class="etiquette">Veille</span>
@@ -119,13 +121,13 @@ const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
 
   {cleAbsente && (
     <p class="info alerte" role="alert">
-      La clé d’API des cours n’est pas configurée (COURS_API_KEY) : aucun cours n’est récupéré. Les dernières valeurs connues s’affichent, avec leur date.
+      Les cours ne sont pas configurés : aucun cours n’est récupéré. Les dernières valeurs connues s’affichent, avec leur date.
     </p>
   )}
-  {incidents.length > 0 && (
+  {pannes.length > 0 && (
     <div class="info alerte" role="alert">
       <p>Des cours n’ont pas pu être récupérés aujourd’hui ; les dernières valeurs connues s’affichent, avec leur date.</p>
-      <ul>{incidents.map((i) => <li>{i.detail ?? i.quoi}</li>)}</ul>
+      <ul>{pannes.map((i) => <li>{i.detail ?? i.quoi}</li>)}</ul>
     </div>
   )}
 
@@ -247,6 +249,7 @@ const sansValeur = new Set(symboles.filter(variationSeule).map((s) => s.cle));
       </ul>
     )}
     {date !== aujourdhui && <p class="aide"><a href="/gestionnaire/actus">Fiche du jour</a></p>}
+    <p class="aide"><a href="/gestionnaire/export/actus" download>Exporter les fiches dans un tableur</a></p>
   </section>
 </Gestion>
 

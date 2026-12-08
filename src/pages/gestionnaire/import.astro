@@ -1,5 +1,6 @@
 ---
 export const prerender = false;
+import { libellesDe } from '../../lib/listes';
 import Gestion from '../../layouts/Gestion.astro';
 import { noterIncident } from '../../lib/incidents';
 import { contexte, analyserImport, appliquerImport, texte, COLONNES_IMPORT, COLONNE_PORTEFEUILLE, type LigneImport } from '../../lib/gestion';
@@ -36,18 +37,19 @@ if (Astro.request.method === 'POST') {
         // Un import refusé est un incident du cabinet : la console de l'éditeur le liste (type « import_echec »).
         await noterIncident(c.db, c.tenant.id, 'import_echec', `${nom || 'import'} : ${r.erreur}`);
         apercu = await analyserImport(c.db, c.tenant.id, csv);
-      } else return Astro.redirect('/gestionnaire?importe=1', 303);
+      } else return Astro.redirect('/gestionnaire/clients?importe=1', 303);
     }
   }
 }
 const lignes = apercu?.lignes ?? [];
 const nbErreurs = lignes.filter((l) => l.action === 'erreur').length;
 const confirmable = apercu && !apercu.fatal && lignes.length > 0 && nbErreurs === 0;
+const nomClasse = (await libellesDe(c.db, c.tenant.id, 'classe_actif')).lire;
 ---
 <Gestion titre="Import CSV">
   <h1>Import CSV</h1>
   <p>Colonnes, dans cet ordre : <code>{COLONNES_IMPORT.join(';')}</code>, puis, facultative, <code>{COLONNE_PORTEFEUILLE}</code>. Séparateur point-virgule, UTF-8, décimale virgule, dates AAAA-MM-JJ. Rien n'est écrit avant votre confirmation.</p>
-  <p class="aide">La colonne <code>{COLONNE_PORTEFEUILLE}</code> donne le libellé du portefeuille visé (casse et espaces de bord ignorés). Vous pouvez l'omettre pour un viewer qui n'a qu'un seul portefeuille actif ; pour un viewer qui en a plusieurs, elle est obligatoire et la ligne est refusée sans elle. Un portefeuille archivé ne reçoit aucun import.</p>
+  <p class="aide">La colonne <code>{COLONNE_PORTEFEUILLE}</code> donne le libellé du portefeuille visé (casse et espaces de bord ignorés). Vous pouvez l'omettre pour un client qui n'a qu'un seul portefeuille actif ; pour un client qui en a plusieurs, elle est obligatoire et la ligne est refusée sans elle. Un portefeuille archivé ne reçoit aucun import.</p>
   <p class="aide">Exemple : <code>{COLONNES_IMPORT.join(';')};{COLONNE_PORTEFEUILLE}</code><br /><code>claire@demo.local;PEA;Actions Europe;actions;25000,00;1200,00;0,40;2026-10-31;Holding familiale</code></p>
   {erreur && <p class="info alerte">{erreur}</p>}
   {apercu?.fatal && <p class="info alerte">{apercu.fatal}</p>}
@@ -74,7 +76,7 @@ const confirmable = apercu && !apercu.fatal && lignes.length > 0 && nbErreurs ==
         <div class="defile">
           <table class="table">
             <thead>
-              <tr><th class="num">N°</th><th>Action</th><th>Viewer</th><th>Portefeuille</th><th>Enveloppe</th><th>Ligne</th><th>Classe</th><th class="num">Valorisation</th><th class="num">PV</th><th class="num">Frais</th><th>Arrêté</th></tr>
+              <tr><th class="num">N°</th><th>Action</th><th>Client</th><th>Portefeuille</th><th>Enveloppe</th><th>Ligne</th><th>Classe</th><th class="num">Valorisation</th><th class="num">PV</th><th class="num">Frais</th><th>Arrêté</th></tr>
             </thead>
             <tbody>
               {lignes.map((l) => (
@@ -86,7 +88,7 @@ const confirmable = apercu && !apercu.fatal && lignes.length > 0 && nbErreurs ==
                     <td>{l.portefeuille || '—'}</td>
                     <td>{l.enveloppe}</td>
                     <td>{l.ligne}</td>
-                    <td>{l.classe}</td>
+                    <td>{nomClasse(l.classe)}</td>
                     <td class="num">{l.valorisation_cents === null ? '—' : euros(l.valorisation_cents)}</td>
                     <td class="num">{l.pv_cents === null ? '—' : euros(l.pv_cents)}</td>
                     <td class="num">{l.frais_bp === null ? '—' : pourcent(l.frais_bp)}</td>

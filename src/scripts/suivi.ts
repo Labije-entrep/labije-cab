@@ -36,8 +36,11 @@ interface Contact {
   etape: string | null;
   types: string[];
   avoirs_portail: Portail | null;
+  cree_le: string;
+  origine: string | null;
+  notes: string | null;
 }
-interface Sujet { id: string; contact_id: string; statut: string; echeance: string | null; texte: string; archive: number; cree_le: string; fait_le: string | null }
+interface Sujet { id: string; contact_id: string | null; responsable_id: string | null; statut: string; echeance: string | null; texte: string; archive: number; cree_le: string; fait_le: string | null }
 interface Membre { id: string; nom: string; initiale: string; couleur: string; actif: number }
 interface ValeurListe { cle: string; libelle: string; ordre: number }
 interface Seuils { sans_echange: number; relance: number; arrete: number }
@@ -74,6 +77,12 @@ let recherche = '';
 const CLE_VUE = 'suivi.vue';
 let vue: Vue = vueRetenue();
 let archives = false;
+/** Les indicateurs secondaires restent repliés : trois suffisent à décider quoi faire. */
+let plusDeFiltres = false;
+const SECONDAIRES: Indicateur[] = ['vus', 'ouverts', 'encours', 'attente', 'avoirs'];
+/** La fiche à ouvrir dès que le contact créé a son identifiant. */
+let aOuvrir: string | null = null;
+let dernierCree: string | null = null;
 
 const INTERVALLE_MS = 10000;
 /** Les sujets clos ne restent dans le kanban que ce nombre de jours (date de clôture). */
@@ -240,6 +249,8 @@ interface Calcul {
   sujetsDe: Map<string, Sujet[]>;
   compte: Record<Indicateur, number>;
   avoirsTotal: number;
+  /** Les tâches sans contact en retard : comptées, et nommées sous la liste puisqu'aucune ligne ne les porte. */
+  seulesEnRetard: Sujet[];
   filtres: Record<Indicateur, (c: Contact) => boolean>;
   /** Indicateurs sans valeur qui les porte : le message qui remplace leur chiffre. Jamais un zéro silencieux. */
   manques: Partial<Record<Indicateur, string>>;
@@ -251,11 +262,13 @@ function calculer(): Calcul {
   const actifs = tousContacts().filter((c) => c.archive === 0);
   const ids = new Set(actifs.map((c) => c.id));
   const sujetsDe = new Map<string, Sujet[]>();
+  const seules: Sujet[] = [];
   for (const x of tousSujets()) {
-    if (x.archive !== 0 || !ids.has(x.contact_id)) continue;
-    sujetsDe.set(x.contact_id, [...(sujetsDe.get(x.contact_id) ?? []), x]);
+    if (x.archive !== 0) continue;
+    if (x.contact_id === null) seules.push(x);
+    else if (ids.has(x.contact_id)) sujetsDe.set(x.contact_id, [...(sujetsDe.get(x.contact_id) ?? []), x]);
   }
-  const tous = [...sujetsDe.values()].flat();
+  const tous = [...[...sujetsDe.values()].flat(), ...seules];
   const enRetard = (x: Sujet): boolean => estOuvert(x) && x.echeance !== null && x.echeance < aujourd;
   const limite = ajouterJours(aujourd, s.seuils.relance);
   const a = (c: Contact, f: (x: Sujet) => boolean): boolean => (sujetsDe.get(c.id) ?? []).some(f);
@@ -265,6 +278,10 @@ function calculer(): Calcul {
   const manques: Partial<Record<Indicateur, string>> = {};
   if (enCours.size === 0) manques.encours = 'Aucun statut n’est marqué « Indicateur En cours ».';
   if (enAttente.size === 0) manques.attente = 'Aucun statut n’est marqué « Indicateur En attente ».';
+  // Potentiel : les patrimoines estimés des personnes encore à convaincre (dans le parcours, sans espace client, ni sorties).
+  const typesParcours = new Set(clesMarquees(s.marqueurs, 'type_contact', MARQUEUR.PARCOURS));
+  const estProspect = (c: Contact): boolean =>
+    !c.viewer_id && c.types.some((t) => typesParcours.has(t)) && !(c.etape !== null && estTerminal(s.terminaux, 'etape', c.etape));
   const filtres: Record<Indicateur, (c: Contact) => boolean> = {
     vus: (c) => c.dernier_echange === aujourd,
     ouverts: (c) => a(c, estOuvert),
@@ -272,8 +289,9 @@ function calculer(): Calcul {
     attente: (c) => a(c, (x) => enAttente.has(x.statut)),
     retard: (c) => a(c, enRetard),
     relance: (c) => c.relance !== null && c.relance <= limite,
-    sans: (c) => c.dernier_echange === null || ecartJours(c.dernier_echange, aujourd) >= s.seuils.sans_echange,
-    avoirs: (c) => avoirsDe(c) !== null,
+    // Sans aucun échange, le délai court depuis la création de la fiche : un contact d'hier n'est pas « oublié ».
+    sans: (c) => ecartJours(c.dernier_echange ?? c.cree_le.slice(0, 10), aujourd) >= s.seuils.sans_echange,
+    avoirs: (c) => estProspect(c) && avoirsDe(c) !== null,
   };
   const compte: Record<Indicateur, number> = {
     vus: actifs.filter(filtres.vus).length,
@@ -285,8 +303,8 @@ function calculer(): Calcul {
     sans: actifs.filter(filtres.sans).length,
     avoirs: actifs.filter(filtres.avoirs).length,
   };
-  const avoirsTotal = actifs.reduce((t, c) => t + (avoirsDe(c)?.cents ?? 0), 0);
-  return { actifs, sujetsDe, compte, avoirsTotal, filtres, manques };
+  const avoirsTotal = actifs.filter(filtres.avoirs).reduce((t, c) => t + (avoirsDe(c)?.cents ?? 0), 0);
+  return { actifs, sujetsDe, compte, avoirsTotal, seulesEnRetard: seules.filter(enRetard), filtres, manques };
 }
 
 // ---------------------------------------------------------------- rendu
@@ -298,7 +316,7 @@ function rendreEtat(): void {
   const el = document.getElementById('suivi-etat');
   if (!el) return;
   let etat = 'ajour';
-  let texte = 'À jour';
+  let texte = 'Tout est enregistré';
   const ops = toutesOps();
   const refus = ops.filter((o) => o.etat === 'refus').length;
   const enAttente = ops.filter((o) => o.etat !== 'refus');
@@ -353,17 +371,18 @@ function rendreMaintenant(): void {
   const champRecherche = racine.querySelector<HTMLInputElement>('#suivi-q');
   const garde = champRecherche ? { debut: champRecherche.selectionStart, fin: champRecherche.selectionEnd } : null;
 
-  const kpis = h('ul', { class: 'suivi-kpis', 'aria-label': 'Indicateurs du suivi' });
+  const deplie = plusDeFiltres || (indicateur !== null && SECONDAIRES.includes(indicateur));
+  const kpis = h('ul', { class: `suivi-kpis${deplie ? ' tout' : ''}`, 'aria-label': 'Indicateurs du suivi' });
   const s = serveur.seuils;
   const defs: [Indicateur, string, boolean, Enfant][] = [
-    ['vus', 'Vus aujourd’hui', false, h('span', { class: 'chiffre' }, String(c.compte.vus), h('small', {}, ` / ${c.actifs.length}`))],
-    ['ouverts', 'Sujets ouverts', false, null],
+    ['retard', 'Tâches en retard', true, null],
+    ['relance', `À rappeler sous ${s.relance} j`, true, null],
+    ['sans', `Sans échange depuis ${s.sans_echange} j`, true, null],
+    ['vus', 'Contactés aujourd’hui', false, null],
+    ['ouverts', 'Tâches ouvertes', false, null],
     ['encours', 'En cours', false, null],
     ['attente', 'En attente', false, null],
-    ['retard', 'En retard', true, null],
-    ['relance', `À rappeler sous ${s.relance} j`, true, null],
-    ['sans', `Sans échange ${s.sans_echange} j`, true, null],
-    ['avoirs', `Avoirs suivis · ${c.compte.avoirs} fiche${c.compte.avoirs > 1 ? 's' : ''}`, false, h('span', { class: 'chiffre' }, eurosCompact(c.avoirsTotal))],
+    ['avoirs', `Potentiel prospects · ${c.compte.avoirs} fiche${c.compte.avoirs > 1 ? 's' : ''}`, false, h('span', { class: 'chiffre' }, eurosCompact(c.avoirsTotal))],
   ];
   for (const [id, nom, alerte, chiffre] of defs) {
     const manque = c.manques[id];
@@ -371,7 +390,7 @@ function rendreMaintenant(): void {
       // Pas de bouton ni de chiffre : un indicateur sans valeur à compter le dit, et dit où le régler.
       if (indicateur === id) indicateur = null;
       kpis.append(
-        h('li', {},
+        h('li', { class: SECONDAIRES.includes(id) ? 'secondaire' : undefined },
           h('div', { class: 'suivi-kpi manque' },
             h('span', { class: 'chiffre', 'aria-hidden': 'true' }, '—'),
             h('span', { class: 'etiquette' }, nom),
@@ -382,7 +401,7 @@ function rendreMaintenant(): void {
     }
     const rouge = alerte && c.compte[id] > 0;
     kpis.append(
-      h('li', {},
+      h('li', { class: SECONDAIRES.includes(id) ? 'secondaire' : undefined },
         h('button', {
           type: 'button',
           class: `suivi-kpi${rouge ? ' alerte' : ''}`,
@@ -400,7 +419,7 @@ function rendreMaintenant(): void {
       h('label', { for: 'suivi-q', class: 'etiquette', style: 'position:absolute;left:-9999px' }, 'Rechercher'),
       h('input', {
         id: 'suivi-q', type: 'search', value: recherche, autocomplete: 'off',
-        placeholder: 'Rechercher un nom, une structure, un sujet…',
+        placeholder: 'Rechercher un nom, une structure, une tâche…',
         oninput: (e) => { recherche = (e.target as HTMLInputElement).value; rendre(); },
       }),
     ),
@@ -422,13 +441,21 @@ function rendreMaintenant(): void {
     h('label', { class: 'suivi-archives' },
       h('input', { type: 'checkbox', checked: archives, 'data-f': 'archives', onchange: (e) => { archives = (e.target as HTMLInputElement).checked; rendre(); } }),
       'Archivés'),
-    h('button', { type: 'button', class: 'btn-plein suivi-nouveau', 'data-f': 'nouveau', onclick: (e) => ouvrirDialogue(null, e.currentTarget as HTMLElement) }, 'Nouveau contact'),
+    h('button', {
+      type: 'button', class: 'suivi-plus', 'aria-expanded': deplie ? 'true' : 'false', 'data-f': 'plus',
+      onclick: () => { plusDeFiltres = !deplie; if (deplie && indicateur && SECONDAIRES.includes(indicateur)) indicateur = null; rendre(); },
+    }, deplie ? 'Moins d’indicateurs' : 'Plus d’indicateurs'),
+    h('div', { class: 'suivi-actions' },
+      peutEcrire() && h('a', { class: 'btn', href: '/gestionnaire?noter=1#noter-echange' }, 'Noter un échange'),
+      peutEcrire() && h('a', { class: 'btn', href: '/gestionnaire#nouvelle-tache' }, 'Nouvelle tâche'),
+      h('button', { type: 'button', class: 'btn-plein suivi-nouveau', 'data-f': 'nouveau', onclick: (e) => ouvrirDialogue(null, e.currentTarget as HTMLElement) }, 'Nouveau contact'),
+    ),
   );
 
   const principal = h('div', {}, vue === 'kanban' ? kanban(c) : vue === 'parcours' ? parcours(c) : liste(c));
 
   const note = h('p', { class: 'suivi-note' },
-    `Les avoirs d’un contact rattaché au portail viennent de ses enveloppes et portent la date de son dernier arrêté ; ils ne sont pas saisis ici. Une date en rouge signale un arrêté de plus de ${s.arrete} jours.`);
+    `Le patrimoine d’un client vient de ses arrêtés et porte la date du dernier ; il ne se saisit pas ici. Une date en rouge signale un arrêté de plus de ${s.arrete} jours.`);
   racine.replaceChildren(kpis, outils, principal, ...(vue === 'kanban' ? [] : [note]));
 
   // Le rendu reconstruit les nœuds : le focus (et la sélection du champ de recherche) est remis là où il était.
@@ -456,7 +483,7 @@ function portee(c: Calcul): { base: Contact[]; visibles: Contact[]; q: string } 
   const q = norm(recherche.trim());
   const base = tousContacts().filter((x) => archives || x.archive === 0);
   const sujetsTous = new Map<string, Sujet[]>();
-  for (const x of tousSujets()) if (x.archive === 0) sujetsTous.set(x.contact_id, [...(sujetsTous.get(x.contact_id) ?? []), x]);
+  for (const x of tousSujets()) if (x.archive === 0 && x.contact_id !== null) sujetsTous.set(x.contact_id, [...(sujetsTous.get(x.contact_id) ?? []), x]);
   const visibles = base.filter((x) => {
     if (indicateur && !c.filtres[indicateur](x)) return false;
     if (membreFiltre && x.responsable_id !== membreFiltre) return false;
@@ -474,8 +501,13 @@ function liste(c: Calcul): HTMLElement {
   const aujourd = aujourdhui();
   const limite = ajouterJours(aujourd, s.seuils.relance);
   const { base, visibles } = portee(c);
+  const seules = indicateur === 'retard' && c.seulesEnRetard.length > 0
+    ? h('p', { class: 'suivi-note' }, `En retard et sans contact : ${c.seulesEnRetard.map((x) => `« ${x.texte} »`).join(', ')}. `, h('a', { href: '/gestionnaire' }, 'Voir Aujourd’hui'))
+    : false;
   if (visibles.length === 0) {
-    return h('p', { class: 'suivi-vide' }, base.length === 0 ? 'Aucun contact pour l’instant. Créez le premier avec « Nouveau contact ».' : 'Aucun contact ne correspond à ces filtres.');
+    return h('div', {},
+      h('p', { class: 'suivi-vide' }, base.length === 0 ? 'Aucun contact pour l’instant. Créez le premier avec « Nouveau contact ».' : 'Aucun contact ne correspond à ces filtres.'),
+      seules);
   }
 
   // Apports : pour un prescripteur, les contacts qu'il a apportés et leurs avoirs.
@@ -487,7 +519,7 @@ function liste(c: Calcul): HTMLElement {
   const tbody = h('tbody', {});
   for (const x of visibles) {
     const sujets = (c.sujetsDe.get(x.id) ?? []).filter(estOuvert);
-    const retard = sujets.filter((y) => y.echeance !== null && y.echeance < aujourd).length;
+    sujets.sort((a, b) => (a.echeance ?? '9999').localeCompare(b.echeance ?? '9999'));
     const membre = s.membres.find((m) => m.id === x.responsable_id);
     const av = avoirsDe(x);
     const apportes = apports.get(x.id) ?? [];
@@ -510,20 +542,34 @@ function liste(c: Calcul): HTMLElement {
         ),
         h('td', {},
           ...x.types.map((t) => h('span', { class: `suivi-pastille${clients.has(t) ? ' client' : ''}` }, libelle('type_contact', t))),
-          x.viewer_id && h('span', { class: 'suivi-portail' }, 'Portail'),
+          x.viewer_id && h('span', { class: 'suivi-portail' }, 'Espace client'),
         ),
         h('td', {}, membre ? h('span', {}, avatar(membre), ' ', membre.nom) : '—'),
         h('td', { class: 'num' }, celluleAvoirs(x, av, apportes, perime)),
         h('td', {}, x.dernier_echange ? `${x.type_echange ? `${libelle('type_echange', x.type_echange)}, ` : ''}${dateCourte(x.dernier_echange)}` : '—'),
         h('td', {}, celluleRelance(x.relance, aujourd, limite)),
-        h('td', {}, sujets.length === 0 ? '—' : retard > 0 ? h('span', { class: 'alerte' }, `${retard} en retard`) : `${sujets.length} ouvert${sujets.length > 1 ? 's' : ''}`),
+        h('td', {}, celluleTaches(sujets, aujourd)),
       ),
     );
   }
-  return h('div', { class: 'defile' },
-    h('table', { class: 'table suivi-liste' },
-      h('thead', {}, h('tr', {}, entete('Contact'), entete('Type'), entete('En charge'), entete('Avoirs', true), entete('Dernier échange'), entete('Relance'), entete('Sujets'))),
-      tbody));
+  return h('div', {},
+    h('div', { class: 'defile' },
+      h('table', { class: 'table suivi-liste' },
+        h('thead', {}, h('tr', {}, entete('Contact'), entete('Type'), entete('En charge'), entete('Avoirs', true), entete('Dernier échange'), entete('Relance'), entete('Prochaine tâche'))),
+        tbody)),
+    seules);
+}
+
+/** La tâche la plus pressante, en toutes lettres : « 1 en retard » ne dit pas quoi faire. */
+function celluleTaches(ouvertes: Sujet[], aujourd: string): Enfant {
+  if (ouvertes.length === 0) return '—';
+  const [premiere] = ouvertes;
+  const retard = premiere.echeance !== null && premiere.echeance < aujourd;
+  const autres = ouvertes.length - 1;
+  return h('span', {},
+    premiere.texte,
+    premiere.echeance && h('span', { class: `suivi-sous mono${retard ? ' alerte' : ''}` }, `${dateCourte(premiere.echeance)}${retard ? ' · en retard' : ''}`),
+    autres > 0 && h('span', { class: 'suivi-sous' }, `et ${autres} autre${autres > 1 ? 's' : ''}`));
 }
 
 function celluleAvoirs(c: Contact, av: Avoirs | null, apportes: Contact[], perime: boolean | null | undefined): Enfant {
@@ -676,7 +722,7 @@ function bornerClos(items: Sujet[]): { recents: Sujet[]; pied: string | undefine
   const limite = ajouterJours(aujourdhui(), -JOURS_CLOS);
   const recents = items.filter((x) => (x.fait_le ?? x.cree_le.slice(0, 10)) >= limite);
   const n = items.length - recents.length;
-  return { recents, pied: n > 0 ? `${n} sujet${n > 1 ? 's' : ''} clos plus ancien${n > 1 ? 's' : ''}` : undefined };
+  return { recents, pied: n > 0 ? `${n} tâche${n > 1 ? 's' : ''} close${n > 1 ? 's' : ''} plus ancienne${n > 1 ? 's' : ''}` : undefined };
 }
 
 const nombre = (n: number): HTMLElement => h('span', { class: 'suivi-colonne-n' }, String(n));
@@ -689,8 +735,15 @@ function kanban(c: Calcul): HTMLElement {
   const parId = new Map(visibles.map((x) => [x.id, x]));
   const sujets = tousSujets()
     .filter((x) => {
+      if (x.archive !== 0) return false;
+      // Une tâche sans contact : les filtres de personne ne la concernent pas, sauf « en retard », son responsable et la recherche.
+      if (x.contact_id === null) {
+        if (indicateur && !(indicateur === 'retard' && c.seulesEnRetard.some((y) => y.id === x.id))) return false;
+        if (membreFiltre && x.responsable_id !== membreFiltre) return false;
+        return !q || norm(x.texte).includes(q);
+      }
       const ct = parId.get(x.contact_id);
-      if (!ct || x.archive !== 0) return false;
+      if (!ct) return false;
       // Une recherche qui ne tient qu'au texte d'un sujet ne garde que ce sujet, pas toutes les cartes du contact.
       return !q || norm([ct.nom, ct.prenom, ct.structure].filter(Boolean).join(' ')).includes(q) || norm(x.texte).includes(q);
     })
@@ -705,7 +758,7 @@ function kanban(c: Calcul): HTMLElement {
     const tous = sujets.filter((x) => x.statut === v.cle);
     const { recents, pied } = terminale ? bornerClos(tous) : { recents: tous, pied: undefined };
     return colonneDe(terminale ? 'terminale' : '', `kb-${i}`, v.libelle,
-      [nombre(recents.length)], recents.map((x) => carteSujet(x, parId.get(x.contact_id)!, false)), 'Aucun sujet', pied,
+      [nombre(recents.length)], recents.map((x) => carteSujet(x, parId.get(x.contact_id ?? ''), false)), 'Aucune tâche', pied,
       { type: 'sujet', cle: v.cle, deposer: deplacerSujet });
   });
   // Un statut retiré de la liste mais terminal clôt encore ses sujets : même bornage que sa colonne d'origine.
@@ -714,20 +767,22 @@ function kanban(c: Calcul): HTMLElement {
     const ouverts = hors.filter((x) => !estClos(x));
     const { recents, pied } = bornerClos(hors.filter(estClos));
     const visibles = hors.filter((x) => ouverts.includes(x) || recents.includes(x));
-    colonnes.push(colonneDe('hors', 'kb-hors', 'Statut hors liste', [nombre(visibles.length)], visibles.map((x) => carteSujet(x, parId.get(x.contact_id)!, true)), '', pied));
+    colonnes.push(colonneDe('hors', 'kb-hors', 'Statut hors liste', [nombre(visibles.length)], visibles.map((x) => carteSujet(x, parId.get(x.contact_id ?? ''), true)), '', pied));
   }
-  if (colonnes.length === 0) return h('p', { class: 'suivi-vide' }, 'Aucun statut n’est défini pour les sujets.');
-  return h('div', {}, aideDeplacement(), h('div', { class: 'suivi-colonnes', role: 'group', 'aria-label': 'Sujets par statut' }, ...colonnes));
+  if (colonnes.length === 0) return h('p', { class: 'suivi-vide' }, 'Aucun statut n’est défini pour les tâches.');
+  return h('div', {}, aideDeplacement(), h('div', { class: 'suivi-colonnes', role: 'group', 'aria-label': 'Tâches par statut' }, ...colonnes));
 }
 
-function carteSujet(x: Sujet, ct: Contact, hors: boolean): HTMLElement {
+function carteSujet(x: Sujet, ct: Contact | undefined, hors: boolean): HTMLElement {
+  const membre = serveur?.membres.find((m) => m.id === (x.responsable_id ?? ct?.responsable_id));
   const retard = !estClos(x) && x.echeance !== null && x.echeance < aujourdhui();
   const statuts = serveur?.listes.statut_sujet ?? [];
   const i = statuts.findIndex((v) => v.cle === x.statut);
   // Les cibles sont les statuts ACTIFS de la liste (celle que sert /api/suivi/etat) : un statut désactivé n'est jamais proposé.
   const carte = h('li', { class: 'suivi-carte', 'data-f': `carte:${x.id}`, tabindex: '-1' },
     h('p', { class: 'suivi-carte-texte' }, x.texte),
-    h('p', { class: 'suivi-carte-sous' }, lienContact(ct)),
+    ct && h('p', { class: 'suivi-carte-sous' }, lienContact(ct)),
+    membre && h('p', { class: 'suivi-carte-sous' }, avatar(membre), ' ', membre.nom),
     h('p', { class: 'suivi-carte-sous' },
       x.echeance ? `Échéance ${dateCourte(x.echeance)}` : 'Sans échéance',
       retard && h('span', { class: 'alerte' }, ' · en retard')),
@@ -851,13 +906,17 @@ const aideDeplacement = (): HTMLElement | false =>
 interface Valeurs {
   nom: string; prenom: string; structure: string; email: string; tel: string;
   metier: string; responsable_id: string; relance: string; avoirs: string; types: string[];
+  etape: string; origine: string; notes: string;
 }
 
 function valeursDe(c: Contact | null): Valeurs {
   return {
     nom: c?.nom ?? '', prenom: c?.prenom ?? '', structure: c?.structure ?? '', email: c?.email ?? '', tel: c?.tel ?? '',
     metier: c?.metier ?? '', responsable_id: c?.responsable_id ?? '', relance: c?.relance ?? '',
-    avoirs: formEuros(c?.avoirs_cents ?? null), types: [...(c?.types ?? [])].sort(),
+    avoirs: formEuros(c?.avoirs_cents ?? null),
+    // Un nouveau contact est un prospect jusqu'à preuve du contraire : la case est cochée, et se décoche.
+    types: c ? [...c.types].sort() : clesMarquees(serveur?.marqueurs, 'type_contact', MARQUEUR.PARCOURS).slice(0, 1),
+    etape: c?.etape ?? '', origine: c?.origine ?? '', notes: c?.notes ?? '',
   };
 }
 
@@ -875,18 +934,19 @@ function ouvrirDialogue(id: string | null, declencheur: HTMLElement): void {
     h('div', { class: 'groupe' },
       h('label', { class: 'etiquette', for: `dlg-${nom}` }, etiquette),
       h('input', { class: 'champ', id: `dlg-${nom}`, name: nom, type, value: initial[nom] as string, ...extra }));
-  const choix = (nom: 'metier' | 'responsable_id', etiquette: string, options: [string, string][]) =>
+  const choix = (nom: 'metier' | 'responsable_id' | 'etape', etiquette: string, options: [string, string][], vide = '—') =>
     h('div', { class: 'groupe' },
       h('label', { class: 'etiquette', for: `dlg-${nom}` }, etiquette),
       h('select', { class: 'champ', id: `dlg-${nom}`, name: nom },
-        h('option', { value: '' }, '—'),
+        h('option', { value: '' }, vide),
         ...options.map(([v, l]) => h('option', { value: v, selected: initial[nom] === v }, l))));
 
   const erreur = h('p', { class: 'erreur', role: 'alert' });
   const form = h('form', { novalidate: true },
     h('h2', { id: 'suivi-dlg-titre' }, contact ? 'Modifier le contact' : 'Nouveau contact'),
+    h('p', { class: 'aide' }, 'Seul le nom est obligatoire.'),
     h('div', { class: 'grille' },
-      champ('nom', 'Nom', 'text', { required: true, autocomplete: 'off' }),
+      champ('nom', 'Nom (obligatoire)', 'text', { required: true, autocomplete: 'off' }),
       champ('prenom', 'Prénom', 'text', { autocomplete: 'off' }),
       champ('structure', 'Structure', 'text', { autocomplete: 'off' }),
       choix('metier', 'Métier', choixAvec('metier', [initial.metier])),
@@ -894,7 +954,10 @@ function ouvrirDialogue(id: string | null, declencheur: HTMLElement): void {
       champ('tel', 'Téléphone', 'tel', { autocomplete: 'off' }),
       choix('responsable_id', 'En charge', serveur.membres.filter((m) => m.actif === 1 || m.id === initial.responsable_id).map((m) => [m.id, m.nom])),
       champ('relance', 'Relance', 'date'),
+      choix('etape', 'Étape', choixAvec('etape', [initial.etape]), contact ? '—' : 'La première du parcours'),
+      champ('origine', 'Origine', 'text', { list: 'dlg-origines', autocomplete: 'off', placeholder: 'Recommandation, site, réseau…', maxlength: '100' }),
     ),
+    h('datalist', { id: 'dlg-origines' }, ...['Recommandation', 'Site internet', 'Réseau', 'Événement'].map((o) => h('option', { value: o }))),
     h('fieldset', {},
       h('legend', { class: 'etiquette' }, 'Type'),
       h('div', { class: 'coches' },
@@ -904,6 +967,9 @@ function ouvrirDialogue(id: string | null, declencheur: HTMLElement): void {
     liePortail
       ? h('p', { class: 'aide' }, 'Les avoirs de ce contact viennent de son portail : ils ne se saisissent pas ici.')
       : champ('avoirs', 'Avoirs (€)', 'text', { inputmode: 'decimal', autocomplete: 'off' }),
+    h('div', { class: 'groupe' },
+      h('label', { class: 'etiquette', for: 'dlg-notes' }, 'Note'),
+      h('textarea', { class: 'champ', id: 'dlg-notes', name: 'notes', rows: '3', maxlength: '5000' }, initial.notes)),
     erreur,
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn-plein' }, 'Enregistrer'),
@@ -941,6 +1007,7 @@ function lireFormulaire(form: HTMLFormElement): Valeurs {
     nom: v('nom'), prenom: v('prenom'), structure: v('structure'), email: v('email'), tel: v('tel'),
     metier: v('metier'), responsable_id: v('responsable_id'), relance: v('relance'), avoirs: v('avoirs'),
     types: [...form.querySelectorAll<HTMLInputElement>('input[name="types"]:checked')].map((i) => i.value).sort(),
+    etape: v('etape'), origine: v('origine'), notes: v('notes'),
   };
 }
 
@@ -966,6 +1033,9 @@ function enregistrer(contact: Contact | null, initial: Valeurs, v: Valeurs, lieP
   pose('metier', initial.metier, v.metier);
   pose('responsable_id', initial.responsable_id, v.responsable_id);
   pose('relance', initial.relance, v.relance);
+  pose('etape', initial.etape, v.etape);
+  pose('origine', initial.origine, v.origine);
+  pose('notes', initial.notes, v.notes);
   if (creation ? v.types.length > 0 : initial.types.join() !== v.types.join()) corps.types = v.types;
   if (!liePortail && (creation ? v.avoirs !== '' : initial.avoirs !== v.avoirs)) {
     const cents = v.avoirs === '' ? null : lireEuros(v.avoirs);
@@ -978,8 +1048,10 @@ function enregistrer(contact: Contact | null, initial: Valeurs, v: Valeurs, lieP
     nouveaux.push({
       id: cle, nom: v.nom, prenom: null, email: null, tel: null, metier: null, structure: null, responsable_id: null, relance: null,
       dernier_echange: null, type_echange: null, avoirs_cents: null, avoirs_le: null, apporteur_id: null, viewer_id: null,
-      archive: 0, etape: null, types: [], avoirs_portail: null, ...(corps as Partial<Contact>),
+      archive: 0, etape: null, types: [], avoirs_portail: null, cree_le: new Date().toISOString(), origine: null, notes: null,
+      ...(corps as Partial<Contact>),
     });
+    aOuvrir = cle;
     empiler('contact', cle, 'create', corps);
   } else {
     empiler('contact', contact.id, 'patch', corps);
@@ -1010,6 +1082,7 @@ function demarrer(): void {
     integrer: (entite, item) => {
       if (!serveur) return;
       if (entite === 'contact') {
+        dernierCree = String(item.id);
         const i = serveur.contacts.findIndex((c) => c.id === item.id);
         const entier = { ...(i >= 0 ? serveur.contacts[i] : {}), ...item } as Contact;
         if (i >= 0) serveur.contacts[i] = entier;
@@ -1026,6 +1099,11 @@ function demarrer(): void {
       if (entite !== 'contact') return;
       const i = nouveaux.findIndex((c) => c.id === cle);
       if (i >= 0) nouveaux.splice(i, 1);
+      // La fiche s'ouvre dès que le contact existe : c'est là que se notent le premier échange et la première tâche.
+      if (cle === aOuvrir && dernierCree) {
+        aOuvrir = null;
+        window.location?.assign?.(`/gestionnaire/suivi/${encodeURIComponent(dernierCree)}`);
+      }
     },
   });
   const ecran = (message: string, retour = false): void => {

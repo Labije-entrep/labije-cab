@@ -32,6 +32,7 @@ Le code du dépôt, tel quel. Rien n'est réécrit pour être testable.
 | `contenus.test.ts` | 9. Les paragraphes des contenus du site : `\r\n` normalisé à l'enregistrement, lecture tolérante des lignes déjà en base. |
 | `environnement.test.ts` | 10. Le courriel sur `*.localhost`, refusé partout ailleurs ; le jeu de démonstration (cours fictifs, second cabinet complet). |
 | `fiabilite.test.ts` | 11. Recette du gérant : arrêté confirmé à l'identique, valeurs désactivées conservées, titres requis, confirmations de suppression, dates futures, création de l'espace client, accès du client, échanges et tâches. |
+| `journee.test.ts` | 12. La page « Aujourd'hui » (tâches avec ou sans contact, cloisonnement), une personne = une fiche (création, migration 0022), première étape d'un prospect, potentiel, exports lisibles. |
 
 Les trois tests purs d'origine (`src/lib/*.test.ts`) sont lancés avec les autres.
 
