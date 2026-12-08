@@ -1,7 +1,7 @@
 /* Site public : angles vifs, aucune ombre, aucun dégradé, filets de 1 px. */
 
-.pub { font-weight: 300; }
-.pub h1, .pub h2 { font-family: var(--serif); font-weight: 200; }
+.pub { font-weight: 400; font-size: 1.0625rem; }
+.pub h1, .pub h2 { font-family: var(--serif); font-weight: 300; }
 .pub h3 { font-family: var(--serif); font-weight: 300; }
 .pub h1 { font-size: clamp(2.5rem, 5.5vw, 4.2rem); line-height: 1.08; letter-spacing: -0.01em; margin: var(--espace) 0; }
 .pub h2 { font-size: clamp(1.75rem, 3.2vw, 2.5rem); line-height: 1.15; margin: var(--espace) 0; }
@@ -9,22 +9,23 @@
 .pub p { margin: 0 0 var(--espace); max-width: 40rem; }
 .pub .etiquette { font-family: var(--mono); font-weight: 400; color: var(--accent); }
 .pub .accent { font-style: italic; color: var(--accent-clair); }
-.pub .btn, .pub .btn-plein { font-family: var(--mono); font-weight: 400; font-size: 0.75rem; letter-spacing: 0.14em; }
+.pub .btn, .pub .btn-plein { font-weight: 400; font-size: 1rem; }
 
 .pub-haut { border-bottom: 1px solid var(--filet); }
 .pub-barre { display: flex; align-items: center; justify-content: space-between; gap: var(--espace); min-height: 5rem; flex-wrap: wrap; }
 .pub-marque { font-family: var(--serif); font-weight: 300; font-size: 1.375rem; color: var(--texte); }
 .pub-marque:hover { text-decoration: none; }
 .pub-menu { display: flex; gap: var(--espace-l); flex-wrap: wrap; }
-.pub-menu a { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); }
+.pub-menu a { font-size: 1rem; color: var(--texte-2); }
 .pub-menu a[aria-current='page'] { color: var(--accent-clair); }
 .pub-menu a:last-child { color: var(--accent); }
-.pub-burger { display: none; }
+/* Deux classes : « .btn » (display: inline-block) peut arriver après cette feuille, comme sur la page 404. */
+.pub .pub-burger { display: none; }
 
-.bloc { padding: 8rem 0; border-top: 1px solid var(--filet); }
+.bloc { padding: 4.5rem 0; border-top: 1px solid var(--filet); }
 .bloc.alt { background: var(--marine); }
 .bloc.premier { border-top: 0; }
-.bloc-hero { padding: 8rem 0; }
+.bloc-hero { padding: 4.5rem 0; }
 .bloc-hero p { font-size: 1.1875rem; }
 .actions-pub { display: flex; gap: var(--espace); flex-wrap: wrap; margin-top: var(--espace-l); }
 
@@ -33,7 +34,7 @@
 .colonne:first-child { border-left: 0; padding-left: 0; }
 .colonne p { max-width: none; color: var(--texte-2); }
 
-.preuves { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--filet); }
+.preuves { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); border-top: 1px solid var(--filet); }
 .preuves li { padding: var(--espace) var(--espace); border-left: 1px solid var(--filet); font-family: var(--serif); font-size: 1.125rem; }
 .preuves li:first-child { border-left: 0; padding-left: 0; }
 
@@ -83,20 +84,22 @@
 .vide-explicite { border: 1px solid var(--filet); padding: var(--espace-l); max-width: 40rem; }
 .vide-explicite p { color: var(--texte-2); margin: 0; }
 
+.pub h1, .pub h2, .pub h3, .pub-marque { overflow-wrap: break-word; }
+
 .pub-pied { border-top: 1px solid var(--filet); padding: var(--espace-xl) 0; color: var(--texte-2); font-size: 0.875rem; }
 .pub-pied .wrap { display: flex; justify-content: space-between; gap: var(--espace); flex-wrap: wrap; }
 .pub-pied nav { display: flex; gap: var(--espace); }
 
 @media (max-width: 48rem) {
-  .pub-burger { display: inline-block; }
+  .pub .pub-burger { display: inline-block; }
   .pub-menu { display: none; width: 100%; flex-direction: column; gap: var(--espace-s); padding-bottom: var(--espace-m); }
   .pub-menu.ouvert { display: flex; }
-  .bloc, .bloc-hero { padding: 5rem 0; }
+  .bloc, .bloc-hero { padding: 3rem 0; }
   .colonnes { grid-template-columns: 1fr; }
   .colonne, .colonne:first-child { border-left: 0; padding: var(--espace-l) 0 0; }
-  .preuves { grid-template-columns: 1fr 1fr; }
-  .preuves li:nth-child(odd) { border-left: 0; padding-left: 0; }
-  .preuves li:nth-child(n + 3) { border-top: 1px solid var(--filet); }
+  .preuves { grid-template-columns: minmax(0, 1fr); }
+  .preuves li { border-left: 0; padding-left: 0; padding-right: 0; }
+  .preuves li + li { border-top: 1px solid var(--filet); }
   .deux { grid-template-columns: 1fr; gap: var(--espace-xl); }
   .etapes li { grid-template-columns: 3rem 1fr; }
 }

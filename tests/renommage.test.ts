@@ -20,7 +20,7 @@ test('le code source ne nomme plus l’outil BeBess’Invest', () => {
 });
 
 test('l’expéditeur des courriels et la page de connexion portent le nom Labije Cab', () => {
-  assert.match(readFileSync('src/lib/mail.ts', 'utf8'), /name: "Labije Cab"/);
+  assert.match(readFileSync('src/lib/mail.ts', 'utf8'), /name: nomExpediteur\(expediteur\) \?\? "Labije Cab"/);
   assert.match(readFileSync('src/layouts/Connexion.astro', 'utf8'), /Labije Cab/);
   assert.equal(JSON.parse(readFileSync('package.json', 'utf8')).name, 'labije-cab');
 });

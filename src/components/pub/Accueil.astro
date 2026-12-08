@@ -2,6 +2,7 @@
 import Public from '../../layouts/Public.astro';
 import PubVide from '../PubVide.astro';
 import { chaine, chaines, liste, type PageLue } from '../../lib/site';
+import { insecable } from '../../lib/format';
 import { T, chemin, type Lg } from '../../lib/publang';
 
 interface Props { langue: Lg; page: PageLue }
@@ -32,7 +33,7 @@ const versContact = chemin('contact', langue);
           <h1>{avant}{i >= 0 && <em class="accent">{mot}</em>}{apres}</h1>
           {chaine(c.intro) && <p>{c.intro}</p>}
           <div class="actions-pub">
-            {chaine(c.cta_primaire) && <a class="btn-plein" href={versContact}>{c.cta_primaire}</a>}
+            {chaine(c.cta_primaire) && <a class="btn-plein btn-appel" href={versContact}>{c.cta_primaire}</a>}
             {chaine(c.cta_secondaire) && <a class="btn" href={chemin('approche', langue)}>{c.cta_secondaire}</a>}
           </div>
         </div>
@@ -40,8 +41,8 @@ const versContact = chemin('contact', langue);
 
       {preuves.length > 0 && (
         <section class="wrap">
-          <ul class="preuves" style={`grid-template-columns: repeat(${Math.min(preuves.length, 4)}, 1fr)`}>
-            {preuves.map((p) => <li>{p}</li>)}
+          <ul class="preuves" style={`--n: ${Math.min(preuves.length, 4)}`}>
+            {preuves.map((p) => <li>{insecable(p)}</li>)}
           </ul>
         </section>
       )}

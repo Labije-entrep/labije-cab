@@ -18,7 +18,7 @@ INSERT INTO page_contenu (id, tenant_id, cle, langue, titre, contenu_json, maj_l
 
 INSERT OR REPLACE INTO reglage (tenant_id, cle, valeur) VALUES
   ('tnt_demo', 'nom_affiche', 'BeBess''Invest'),
-  ('tnt_demo', 'theme', 'maison'),
+  ('tnt_demo', 'theme', 'clair'),
   ('tnt_demo', 'raison_sociale', 'BeBess''Invest SAS (exemple)'),
   ('tnt_demo', 'orias', '00 000 000 (exemple)'),
   ('tnt_demo', 'statut_reglementaire', 'Conseiller en investissements financiers, adhérent d''une association professionnelle agréée par l''AMF (exemple).'),

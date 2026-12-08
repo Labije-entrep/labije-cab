@@ -70,7 +70,7 @@ const totalLignes = classes.reduce((s, c) => s + c.montant, 0);
     <div class="kpi">
       <span class="etiquette">Performance {ind.annee ?? "de l'année"}, pondérée par le temps</span>
       <span class={`chiffre ${teinte(ind.perfBp)}`}>{ind.perfBp === null ? '—' : signeBp(ind.perfBp)}</span>
-      <span class="sec" style="font-size: 11px;">hors honoraires de conseil</span>
+      <span class="sec" style="font-size: 0.8125rem;">hors honoraires de conseil</span>
     </div>
     <div class="kpi">
       <span class="etiquette">Plus-value latente</span>

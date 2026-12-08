@@ -5,6 +5,9 @@ import PiedMarque from '../components/PiedMarque.astro';
 import { attributsCabinet } from '../lib/personnalisation';
 import { CABINET_ECRIT, REGLAGES, aLeRole } from '../lib/roles';
 import { MENU_PILOTAGE, MENU_SITE_CONTENU } from '../lib/modules';
+import { themeValide } from '../lib/themes';
+import { urlLogoCabinet } from '../lib/fichiers';
+import { envDe } from '../lib/mail';
 
 interface Props {
   titre: string;
@@ -45,19 +48,24 @@ const visible = ([href]: [string, string]) =>
   (pilotage || !MENU_PILOTAGE.includes(href)) && (site || !MENU_SITE_CONTENU.includes(href));
 const liens = admin ? liensAdmin : liensGestionnaire.filter(visible);
 const ici = Astro.url.pathname.replace(/\/$/, '');
+const theme = themeValide(Astro.locals.tenant?.theme);
+const cabinet = Astro.locals.tenant?.nom ?? 'Labije Cab';
+const logo = !admin && Astro.locals.tenant ? await urlLogoCabinet(envDe(Astro.locals).DB, Astro.locals.tenant.id) : null;
 ---
 <!doctype html>
-<html lang="fr" data-cabinet-theme={Astro.locals.tenant?.theme ?? 'maison'} {...attributsCabinet(Astro.locals.tenant?.personnalisation, Astro.locals.tenant?.theme ?? 'maison')}>
+<html lang="fr" data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>{titre} · {admin ? 'Console Labije Cab' : 'Espace gestionnaire'}</title>
+    <title>{titre} · {admin ? 'Console Labije Cab' : cabinet}</title>
+    {!admin && <link rel="icon" href={logo ?? '/icone-cabinet.svg'} />}
   </head>
   <body class="gest">
+    <a class="evitement" href="#contenu">Aller au contenu</a>
     <header class="gest-haut">
       <div class="wrap gest-barre">
-        <a class="gest-marque" href={admin ? '/admin' : '/gestionnaire'}>{admin ? <span class="gest-marque-console"><MarqueLabije variante="cab" largeur={120} /><span>Console de l’éditeur</span></span> : 'Espace gestionnaire'}</a>
+        <a class="gest-marque" href={admin ? '/admin' : '/gestionnaire'}>{admin ? <span class="gest-marque-console"><MarqueLabije variante="cab" largeur={120} /><span>Console de l’éditeur</span></span> : <span class="gest-cabinet">{logo && <img class="logo-cabinet" src={logo} alt="" height="32" />}<span>{cabinet}<small>Espace gestionnaire</small></span></span>}</a>
         <button class="btn gest-burger" type="button" aria-expanded="false" aria-controls="gest-menu" data-menu>Menu</button>
         <nav id="gest-menu" class="gest-menu" aria-label="Navigation">
           {liens.map(([href, nom]) =>
@@ -68,7 +76,7 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
         </nav>
       </div>
     </header>
-    <main class="wrap section"><slot /></main>
+    <main class="wrap section" id="contenu" tabindex="-1"><slot /></main>
     {!admin && <PiedMarque />}
     <script is:inline nonce={Astro.locals.nonce}>
       // Rien d'irréversible en un clic : un formulaire (ou son bouton) qui porte `data-confirmer` demande confirmation ;
@@ -100,6 +108,9 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
   .gest-haut { border-bottom: 1px solid var(--filet); }
   .gest-barre { display: flex; align-items: center; justify-content: space-between; gap: var(--espace); min-height: 4rem; flex-wrap: wrap; }
   .gest-marque { font-family: var(--serif); font-weight: 300; font-size: 1.25rem; color: var(--texte); }
+  .gest-cabinet { display: inline-flex; align-items: center; gap: var(--espace-xs); }
+  .gest-cabinet small { display: block; font-family: var(--sans); font-size: 0.8125rem; line-height: 1.2; color: var(--texte-2); }
+  .logo-cabinet { height: 2rem; width: auto; }
   .gest-marque-console { display: inline-flex; align-items: center; gap: var(--espace-s); }
   .gest-menu { display: flex; gap: var(--espace); flex-wrap: wrap; }
   .gest-menu a { font-size: 0.875rem; color: var(--texte-2); }
@@ -107,9 +118,9 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
   .gest-menu form { margin: 0; display: inline; }
   .gest-menu button { font: inherit; font-size: 0.875rem; color: var(--texte-2); background: none; border: 0; padding: 0; cursor: pointer; }
   .gest-menu button:hover { color: var(--accent-clair); }
-  .gest-burger { display: none; }
+  .gest .gest-burger { display: none; }
   @media (max-width: 48rem) {
-    .gest-burger { display: inline-block; }
+    .gest .gest-burger { display: inline-block; }
     .gest-menu { display: none; width: 100%; flex-direction: column; gap: var(--espace-s); padding-bottom: var(--espace-m); }
     .gest-menu.ouvert { display: flex; }
   }
@@ -136,7 +147,7 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
   .acces-client form { margin: 0; }
   .acces-client .aide { margin: 0; }
   .onglets { display: flex; flex-wrap: wrap; gap: var(--espace); border-bottom: 1px solid var(--filet); margin: var(--espace-l) 0; }
-  .onglets a { padding: var(--espace-xs) 0; font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--texte-2); border-bottom: 1px solid transparent; margin-bottom: -1px; }
+  .onglets a { padding: var(--espace-xs) 0; font-size: 0.9375rem; color: var(--texte-2); border-bottom: 1px solid transparent; margin-bottom: -1px; }
   .onglets a[aria-current='page'] { color: var(--accent-clair); border-bottom-color: var(--accent); }
   .groupe { margin-bottom: var(--espace); }
   .groupe .etiquette { margin-bottom: var(--espace-xs); }
@@ -156,6 +167,6 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
   .table .champ { padding: 0.45rem 0.5rem; min-width: 6rem; }
   .table td.num .champ { text-align: right; }
   .actions { margin-top: var(--espace); display: flex; gap: var(--espace); align-items: center; flex-wrap: wrap; }
-  .gest .btn, .gest .btn-plein { font-family: var(--mono); font-size: 0.75rem; letter-spacing: 0.14em; }
+  .gest .btn, .gest .btn-plein { font-size: 0.875rem; }
   .gest .table .btn { padding: 0.35rem 0.8rem; }
 </style>

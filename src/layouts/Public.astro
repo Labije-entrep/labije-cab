@@ -6,6 +6,7 @@ import { T, chemin, type Lg } from '../lib/publang';
 import { envDe } from '../lib/mail';
 import { urlLogoCabinet } from '../lib/fichiers';
 import { origineDuSite, pageHorsAdresseDuSite } from '../lib/adresses';
+import { themeValide } from '../lib/themes';
 
 interface Props {
   titre: string;
@@ -27,18 +28,33 @@ const liens: [string, string][] = [
   ['/connexion', l.nav.espace],
 ];
 const ici = Astro.url.pathname.replace(/\/$/, '');
+const theme = themeValide(Astro.locals.tenant?.theme);
+// « Page · Nom du cabinet » partout, y compris quand le titre vient du contenu saisi.
+const titreComplet = titre.includes(nom) ? titre : `${titre} · ${nom}`;
+// L'aperçu d'un lien partagé : le logo du cabinet sert d'image quand il y en a un.
+const imagePartage = logo ? origineDuSite(Astro.locals.tenant, Astro.url) + logo : null;
 ---
 <!doctype html>
-<html lang={langue} data-cabinet-theme={Astro.locals.tenant?.theme ?? 'maison'} {...attributsCabinet(Astro.locals.tenant?.personnalisation, Astro.locals.tenant?.theme ?? 'maison')}>
+<html lang={langue} data-cabinet-theme={theme} {...attributsCabinet(Astro.locals.tenant?.personnalisation, theme)}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{titre}</title>
+    <title>{titreComplet}</title>
     {description && <meta name="description" content={description} />}
+    <link rel="icon" href={logo ?? '/icone-cabinet.svg'} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={nom} />
+    <meta property="og:title" content={titreComplet} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:url" content={canonique} />
+    <meta property="og:locale" content={langue === 'en' ? 'en_GB' : 'fr_FR'} />
+    {imagePartage && <meta property="og:image" content={imagePartage} />}
+    <meta name="twitter:card" content="summary" />
     <link rel="canonical" href={canonique} />
     {horsAdresse && <meta name="robots" content="noindex" />}
   </head>
   <body class="pub">
+    <a class="evitement" href="#contenu">{l.evitement}</a>
     <header class="pub-haut">
       <div class="wrap pub-barre">
         <a class="pub-marque" href={chemin('accueil', langue)}>{logo && <img class="logo-cabinet" src={logo} alt="" height="32" />}{nom}</a>
@@ -48,7 +64,7 @@ const ici = Astro.url.pathname.replace(/\/$/, '');
         </nav>
       </div>
     </header>
-    <main><slot /></main>
+    <main id="contenu" tabindex="-1"><slot /></main>
     <footer class="pub-pied">
       <div class="wrap">
         <span>{nom}</span>

@@ -36,8 +36,12 @@ export interface Env {
 }
 
 export interface Mailer {
-  envoyer(destinataire: string, sujet: string, texte: string): Promise<void>;
+  /** `expediteur` : le nom affiché de l'expéditeur (le cabinet, pour un courriel à son client) ; l'adresse reste MAIL_FROM. */
+  envoyer(destinataire: string, sujet: string, texte: string, expediteur?: string): Promise<void>;
 }
+
+/** Un nom d'expéditeur sans saut de ligne ni caractère d'adresse ; vide, celui du logiciel. */
+const nomExpediteur = (v?: string): string | null => v?.replace(/[\r\n<>"]+/g, ' ').trim().slice(0, 100) || null;
 
 /** Lit l'environnement du Worker dans Astro.locals / context.locals (adaptateur Cloudflare). */
 export function envDe(locals: unknown): Env {
@@ -58,7 +62,7 @@ export function hoteLocal(hote: string): boolean {
 
 function pilotConsole(hote: string): Mailer {
   return {
-    async envoyer(destinataire, sujet, texte) {
+    async envoyer(destinataire, sujet, texte, expediteur) {
       // Ce pilote n'est choisi qu'en développement (`astro dev`), ou par MAIL_DRIVER=console posé
       // exprès pour essayer un build en local. Hors localhost, il lève : une production mal
       // configurée n'envoie plus aucun courriel (panne visible) au lieu d'écrire dans les journaux
@@ -68,14 +72,14 @@ function pilotConsole(hote: string): Mailer {
           `MAIL_DRIVER=console refusé sur l'hôte « ${hote} » : ce pilote ne sert qu'en local (localhost, 127.0.0.1, *.localhost). Aucun e-mail envoyé, rien écrit.`,
         );
       }
-      console.log(`\n[mail:console] À : ${destinataire}\n[mail:console] Sujet : ${sujet}\n${texte}\n`);
+      console.log(`\n[mail:console] De : ${nomExpediteur(expediteur) ?? 'Labije Cab'}\n[mail:console] À : ${destinataire}\n[mail:console] Sujet : ${sujet}\n${texte}\n`);
     },
   };
 }
 
 function pilotScaleway(env: Env): Mailer {
   return {
-    async envoyer(destinataire, sujet, texte) {
+    async envoyer(destinataire, sujet, texte, expediteur) {
       const manquantes = (['SCW_SECRET_KEY', 'SCW_PROJECT_ID', 'MAIL_FROM'] as const).filter((nom) => !env[nom]);
       if (manquantes.length > 0) {
         throw new Error(
@@ -89,7 +93,7 @@ function pilotScaleway(env: Env): Mailer {
           method: 'POST',
           headers: { 'X-Auth-Token': env.SCW_SECRET_KEY!, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            from: { email: env.MAIL_FROM!, name: "Labije Cab" },
+            from: { email: env.MAIL_FROM!, name: nomExpediteur(expediteur) ?? "Labije Cab" },
             to: [{ email: destinataire }],
             subject: sujet,
             text: texte,

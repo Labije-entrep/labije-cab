@@ -231,21 +231,21 @@ export function messageRefusAccent(accent: string, themeId: string): string | nu
 /**
  * Les attributs que les QUATRE gabarits (site public, espace client, espace gestionnaire, connexion) posent sur <html>, à la suite de
  * `data-cabinet-theme`. Un réglage à sa valeur par défaut ne pose RIEN : le HTML d'un cabinet qui n'a rien changé est inchangé.
- * `avecAccent` est faux quand le client final a choisi son propre thème : le thème garde alors la priorité sur l'accent du cabinet.
  * Un accent illisible sur le thème EN VIGUEUR (le cabinet a changé de thème depuis) n'est pas posé : l'accent du thème reste.
  * Les valeurs du style sont des jetons recalculés par le serveur à partir du seul code #RRGGBB validé, jamais une saisie.
  */
-export function attributsCabinet(p: Personnalisation | undefined, themeId: string, avecAccent = true): Record<string, string> {
+export function attributsCabinet(p: Personnalisation | undefined, themeId: string): Record<string, string> {
   const sortie: Record<string, string> = {};
   if (!p) return sortie;
   if (p.police !== POLICE_DEFAUT) sortie['data-cabinet-police'] = policeValide(p.police);
   if (p.taille !== TAILLE_DEFAUT) sortie['data-cabinet-taille'] = tailleValide(p.taille);
   if (p.forme !== FORME_DEFAUT) sortie['data-cabinet-forme'] = formeValide(p.forme);
-  if (p.accent && avecAccent) {
+  if (p.accent) {
     const e = evaluerAccent(p.accent, themeValide(themeId));
     if (e.ok) {
       const j = e.jetons;
-      sortie.style = `--accent:${j.accent};--accent-clair:${j.accentClair};--sur-accent:${j.surAccent};--filet:${j.filet};--courbe-valeur:${j.courbe}`;
+      // Le bouton mis en avant suit l'accent du cabinet quand il en a un.
+      sortie.style = `--accent:${j.accent};--accent-clair:${j.accentClair};--sur-accent:${j.surAccent};--filet:${j.filet};--courbe-valeur:${j.courbe};--appel:var(--accent);--sur-appel:var(--sur-accent)`;
     }
   }
   return sortie;
