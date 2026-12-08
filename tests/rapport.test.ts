@@ -8,7 +8,7 @@ import { ouvrirSession, poserFichiers, troisCabinets } from './support/monde.ts'
 import { dernier, envoyer, environnement, reseau } from './support/serveur.ts';
 import { performances } from '../src/lib/espace';
 import { courbe } from '../src/lib/espace';
-import { preparerRapport, empreinteRapport, pdfDe, suiviTrimestre, journalRemises } from '../src/lib/rapport';
+import { conseillerDe, preparerRapport, empreinteRapport, pdfDe, suiviTrimestre, journalRemises } from '../src/lib/rapport';
 import { ecrivable } from '../src/lib/rapport-pdf';
 import { tenantParHote, utilisateurParId } from '../src/lib/db';
 import { traiter } from '../src/lib/gestion';
@@ -56,6 +56,18 @@ async function monde() {
   return { db, a, b, env, tenant, viewer, base, associe };
 }
 const T = '2026-T2';
+
+test('le conseiller montré au client a un téléphone et un e-mail : ceux de la page Contact à défaut de réglage', async () => {
+  const { db, a } = await monde();
+  db.exec("DELETE FROM page_contenu WHERE tenant_id = ? AND cle = 'contact'", a.id);
+  db.exec(
+    "INSERT INTO page_contenu (id, tenant_id, cle, langue, titre, contenu_json, maj_le) VALUES ('pc-contact', ?, 'contact', 'fr', 'Contact', ?, '2026-01-01')",
+    a.id, JSON.stringify({ coordonnees: { telephone: ' 01 02 03 04 05 ', email: 'bonjour@cabinet.test' } }),
+  );
+  assert.deepEqual(await conseillerDe(db, a.id), { nom: null, telephone: '01 02 03 04 05', email: 'bonjour@cabinet.test' });
+  db.exec("INSERT INTO reglage (tenant_id, cle, valeur) VALUES (?, 'conseiller_email', 'moi@cabinet.test')", a.id);
+  assert.equal((await conseillerDe(db, a.id)).email, 'moi@cabinet.test');
+});
 
 test('sans arrêté dans le trimestre le rapport est bloqué ; les honoraires s’affichent sans être déduits', async () => {
   const { db, tenant, viewer } = await monde();

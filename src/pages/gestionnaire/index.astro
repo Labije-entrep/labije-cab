@@ -2,7 +2,7 @@
 export const prerender = false;
 import Gestion from '../../layouts/Gestion.astro';
 import ElementJournee from '../../components/gestion/ElementJournee.astro';
-import { derniersCours, symbolesDe, variationSeule } from '../../lib/cours';
+import { derniersCours, formaterValeur, symbolesDe, variationSeule } from '../../lib/cours';
 import { aujourdhuiParis } from '../../lib/dates';
 import { dateCourte, dateLongue, euros } from '../../lib/format';
 import { contexte, viewersResumes } from '../../lib/gestion';
@@ -131,7 +131,7 @@ const blocs = j ? ([['En retard', j.retard, true], ['Aujourd’hui', j.aujourdhu
             : <ul class="jour-cours">{cours.map((x) => (
                 <li>
                   <span>{x.libelle.replace(/\s*·\s*fonds.*$/i, '')}</span>
-                  <span class="num">{!sansValeur.has(x.cle) && `${x.valeur} `}<span class={teinte(x.variation_bp)}>{x.variation_bp === null ? '' : signeBp(x.variation_bp)}</span></span>
+                  <span class="num">{!sansValeur.has(x.cle) && `${formaterValeur(x.valeur)} `}<span class={teinte(x.variation_bp)}>{x.variation_bp === null ? '' : signeBp(x.variation_bp)}</span></span>
                 </li>
               ))}</ul>}
           {cours.length > 0 && <p class="aide">Séance du {dateCourte(cours[0].date)}.</p>}

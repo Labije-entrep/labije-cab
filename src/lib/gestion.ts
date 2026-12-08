@@ -126,6 +126,12 @@ export function lireDate(s: string): string | null {
   return `${a}-${m}-${j}`;
 }
 
+/**
+ * Une date connue au mois ou à l'année (« 2020-09 », dans les données d'origine) complétée pour un champ date : sans cela le
+ * champ s'affiche vide, et enregistrer sans rien changer efface la date.
+ */
+export const dateDeChamp = (v: string | null | undefined): string => (!v ? '' : /^\d{4}$/.test(v) ? `${v}-01-01` : /^\d{4}-\d{2}$/.test(v) ? `${v}-01` : v);
+
 /** CSV à point-virgule, guillemets doubles admis, BOM ignoré. Les lignes vides sont sautées. */
 export function lireCsv(source: string): string[][] {
   const t = source.replace(/^﻿/, '');
@@ -1326,7 +1332,7 @@ async function enregistrerMouvement(db: Base, tenantId: string, viewerId: string
 // ---------------------------------------------------------------- import CSV global
 
 export const COLONNES_IMPORT = [
-  'viewer_email', 'enveloppe', 'ligne', 'classe', 'valorisation_eur', 'pv_eur', 'frais_pct', 'arrete_le',
+  'client_email', 'enveloppe', 'ligne', 'classe', 'valorisation_eur', 'pv_eur', 'frais_pct', 'arrete_le',
 ];
 /** Neuvième colonne, facultative : libellé du portefeuille visé. */
 export const COLONNE_PORTEFEUILLE = 'portefeuille';
@@ -1361,8 +1367,9 @@ export async function analyserImport(
   let rows = lireCsv(source);
   // Largeurs admises pour une ligne : 8 colonnes, ou 9 avec `portefeuille`. Un en-tête fixe la largeur.
   let largeurs = [COLONNES_IMPORT.length, COLONNES_IMPORT.length + 1];
-  if (rows.length && rows[0][0].trim().toLowerCase() === 'viewer_email') {
-    const entete = rows[0].map((x) => x.trim().toLowerCase());
+  // `viewer_email` : l'ancien nom de la première colonne, encore lu pour les fichiers déjà préparés.
+  if (rows.length && ['client_email', 'viewer_email'].includes(rows[0][0].trim().toLowerCase())) {
+    const entete = rows[0].map((x, i) => (i === 0 ? COLONNES_IMPORT[0] : x.trim().toLowerCase()));
     const ok = COLONNES_IMPORT.every((c, i) => entete[i] === c)
       && (entete.length === COLONNES_IMPORT.length || (entete.length === COLONNES_IMPORT.length + 1 && entete[COLONNES_IMPORT.length] === COLONNE_PORTEFEUILLE));
     if (!ok) return { fatal: `En-tête attendu : ${COLONNES_IMPORT.join(';')}, puis éventuellement ${COLONNE_PORTEFEUILLE}`, lignes: [] };

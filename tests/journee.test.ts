@@ -114,6 +114,31 @@ test('migration 0022 : les tâches sont conservées, chaque client existant reç
   assert.equal(db.compte('liste_valeur', "tenant_id = ? AND liste = 'metier' AND cle = 'chef_entreprise'", t), 1);
 });
 
+test('migration 0026 : un contact devenu client avant la montée de version sort des prospects', () => {
+  const db = baseNeuve('0025');
+  const t = 'tenant-m';
+  db.exec("INSERT INTO tenant (id, nom, cree_le) VALUES (?, 'Cabinet M', '2026-01-01')", t);
+  for (const [liste, cle, marqueur] of [['type_contact', 'client', 'client'], ['type_contact', 'prospect', 'parcours'], ['type_contact', 'partenaire', null], ['etape', 'rdv', null], ['etape', 'signe', 'signe']]) {
+    db.exec('INSERT INTO liste_valeur (tenant_id, liste, cle, libelle, ordre, actif, marqueur) VALUES (?, ?, ?, ?, 1, 1, ?)', t, liste, cle, cle, marqueur);
+  }
+  const contact = (id: string, viewer: string | null, types: string[]) => {
+    if (viewer) db.exec("INSERT INTO utilisateur (id, tenant_id, email, nom, role, actif, cree_le) VALUES (?, ?, ?, 'N', 'viewer', 1, '2026-01-01')", viewer, t, `${viewer}@m.test`);
+    db.exec("INSERT INTO contact (id, tenant_id, nom, etape, viewer_id, cree_le, maj_le) VALUES (?, ?, 'N', 'rdv', ?, '2026-01-01', '2026-01-01')", id, t, viewer);
+    for (const type of types) db.exec('INSERT INTO contact_type (tenant_id, contact_id, type) VALUES (?, ?, ?)', t, id, type);
+  };
+  contact('promu', 'u1', ['prospect', 'partenaire']);
+  contact('les-deux', 'u2', ['prospect', 'client']);
+  contact('prospect', null, ['prospect']);
+  appliquerMigration(db, '0026');
+  const fiche = (id: string) => ({
+    etape: db.un<{ etape: string }>('SELECT etape FROM contact WHERE id = ?', id)!.etape,
+    types: db.tous<{ type: string }>('SELECT type FROM contact_type WHERE contact_id = ? ORDER BY type', id).map((x) => x.type),
+  });
+  assert.deepEqual(fiche('promu'), { etape: 'signe', types: ['client', 'partenaire'] });
+  assert.deepEqual(fiche('les-deux'), { etape: 'rdv', types: ['client', 'prospect'] }, 'un classement voulu n’est pas défait');
+  assert.deepEqual(fiche('prospect'), { etape: 'rdv', types: ['prospect'] });
+});
+
 test('un nouveau prospect reçoit la première étape du parcours ; un prescripteur n’en reçoit pas', async () => {
   const { db, api } = monde();
   const creer = async (types: string[]) => {

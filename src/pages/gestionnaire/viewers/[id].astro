@@ -4,19 +4,19 @@ import Gestion from '../../../layouts/Gestion.astro';
 import Champ from '../../../components/gestion/Champ.astro';
 import Cellule from '../../../components/gestion/Cellule.astro';
 import PremierArrete from '../../../components/gestion/PremierArrete.astro';
-import { indicateurs, pointsConsolides, signeBp, teinte } from '../../../lib/espace';
+import { indicateurs, performances, pointsConsolides, signeBp, teinte } from '../../../lib/espace';
 import {
   contexte, viewerDuTenant, traiter, optionsDe, texte, ecartAllocation, formEuros, formBp, type Erreurs,
   type Apercu, lireDate, pointAu, pointPrecedent,
-  divergencePointEnveloppes, perfParPoint, perfForte, ACTIONS_ACCES, gererAccesViewer, honorairesDuViewer,
+  divergencePointEnveloppes, perfParPoint, perfForte, ACTIONS_ACCES, gererAccesViewer, honorairesDuViewer, dateDeChamp,
 } from '../../../lib/gestion';
 import {
   ficheDuViewer, enveloppesDuViewer, lignesDesEnveloppes, ciblesDuViewer, pointsDuViewer, mouvementsDuViewer, portefeuillesDuViewer,
   documentsDuViewer,
 } from '../../../lib/db';
-import { euros, pourcent, points as enPoints, dateCourte } from '../../../lib/format';
+import { euros, pourcent, points as enPoints, dateCourte, moisAn, texteOuDate } from '../../../lib/format';
 import { LIMITE_PDF, MESSAGES_REFUS } from '../../../lib/fichiers';
-import { dernierTrimestreClos, libelleTrimestre, trimestresProposes } from '../../../lib/trimestre';
+import { debutTrimestre, dernierTrimestreClos, libelleTrimestre, trimestreDe, trimestresProposes } from '../../../lib/trimestre';
 import { aujourdhuiParis } from '../../../lib/dates';
 import { lienConnexion, origineDeLEspace } from '../../../lib/adresses';
 import { envDe } from '../../../lib/mail';
@@ -189,10 +189,16 @@ const honorairesAnnee = honoraires.filter((h) => h.date.startsWith(aujourdhui.sl
 let synthese = null;
 if (onglet === 'synthese') {
   const envs = await enveloppesDuViewer(db, tenant.id, viewer.id);
-  const ind = indicateurs(pointsConsolides(await pointsDuViewer(db, tenant.id, viewer.id)), envs, await lignesDesEnveloppes(db, envs.map((e) => e.id)));
+  const consolides = pointsConsolides(await pointsDuViewer(db, tenant.id, viewer.id));
+  const ind = indicateurs(consolides, envs, await lignesDesEnveloppes(db, envs.map((e) => e.id)));
+  // Les trois périodes que le client lit à son accueil : le trimestre du dernier arrêté, l'année, depuis l'origine.
+  const dernier = consolides.at(-1)?.date.slice(0, 10) ?? null;
+  const trimestre = dernier ? trimestreDe(new Date(`${dernier}T00:00:00Z`)) : null;
   synthese = {
     fiche: await ficheDuViewer(db, tenant.id, viewer.id),
     ind,
+    trimestreArrete: trimestre,
+    perf: dernier && trimestre ? performances(consolides, debutTrimestre(trimestre)!, dernier) : null,
     arrete: envs.map((e) => e.arrete_le).sort().pop() ?? null,
     enCours: (await mouvementsDuViewer(db, viewer.id)).filter((m) => m.en_cours),
     trimestriel: documents.filter((d) => d.trimestre).map((d) => d.trimestre!).sort().pop() ?? null,
@@ -279,6 +285,8 @@ let compteur = 0;
         <div><dt>Valeur suivie</dt><dd class="num">{euros(synthese.ind.totalCents)}</dd></div>
         <div><dt>Arrêté au</dt><dd>{synthese.arrete ? dateCourte(synthese.arrete) : 'Aucun arrêté'}</dd></div>
         <div><dt>Performance {synthese.ind.annee ?? 'de l’année'}</dt><dd class={`num ${teinte(synthese.ind.perfBp)}`}>{synthese.ind.perfBp === null ? '—' : signeBp(synthese.ind.perfBp)}</dd></div>
+        {synthese.perf?.trimestre.bp != null && <div><dt>{libelleTrimestre(synthese.trimestreArrete!)}</dt><dd class={`num ${teinte(synthese.perf.trimestre.bp)}`}>{signeBp(synthese.perf.trimestre.bp)}</dd></div>}
+        {synthese.perf?.origine.bp != null && <div><dt>Depuis l’origine ({moisAn(synthese.perf.origine.du!)})</dt><dd class={`num ${teinte(synthese.perf.origine.bp)}`}>{signeBp(synthese.perf.origine.bp)}</dd></div>}
         <div><dt>Liquidités disponibles</dt><dd class="num">{somme(synthese.fiche?.liquidites_dispo_cents)}</dd></div>
         <div><dt>Dettes</dt><dd class="num">{somme(synthese.fiche?.dettes_cents)}</dd></div>
         {synthese.fiche?.dettes_cents != null && <div><dt>Valeur suivie moins dettes</dt><dd class="num">{euros(synthese.ind.totalCents - synthese.fiche.dettes_cents)}</dd></div>}
@@ -286,7 +294,7 @@ let compteur = 0;
       </dl>
       <h2>Profil et échéances</h2>
       <dl class="reperes">
-        <div><dt>Profil de risque</dt><dd>{synthese.fiche?.profil_risque ?? 'Non renseigné'}{synthese.fiche?.horizon ? ` · horizon ${synthese.fiche.horizon}` : ''}</dd></div>
+        <div><dt>Profil de risque</dt><dd>{synthese.fiche?.profil_risque ?? 'Non renseigné'}{synthese.fiche?.horizon ? ` · horizon ${texteOuDate(synthese.fiche.horizon)}` : ''}</dd></div>
         <div><dt>Objectifs</dt><dd>{synthese.fiche?.objectifs ?? 'Non renseigné'}</dd></div>
         <div><dt>Profil mis à jour le</dt><dd>{jour(synthese.fiche?.profil_maj_le)}</dd></div>
         <div><dt>Prochaine revue</dt><dd>{jour(synthese.fiche?.revue_le)}</dd></div>
@@ -581,7 +589,7 @@ let compteur = 0;
                 <Cellule nom={`r${i}_libelle`} label="Libellé" valeur={v(`r${i}_libelle`, e?.libelle)} erreur={erreurs[`r${i}_libelle`]} />
                 <Cellule nom={`r${i}_type`} label="Type" options={typesEnvAvec(v(`r${i}_type`, e?.type))} valeur={v(`r${i}_type`, e?.type)} erreur={erreurs[`r${i}_type`]} />
                 <Cellule nom={`r${i}_etab`} label="Établissement" valeur={v(`r${i}_etab`, e?.etablissement)} />
-                <Cellule nom={`r${i}_ouverte`} label="Ouverte le" type="date" valeur={v(`r${i}_ouverte`, e?.ouverte_en)} erreur={erreurs[`r${i}_ouverte`]} />
+                <Cellule nom={`r${i}_ouverte`} label="Ouverte le" type="date" valeur={v(`r${i}_ouverte`, dateDeChamp(e?.ouverte_en))} erreur={erreurs[`r${i}_ouverte`]} />
                 <Cellule nom={`r${i}_valo`} label="Valorisation" num valeur={v(`r${i}_valo`, formEuros(e?.valorisation_cents))} erreur={erreurs[`r${i}_valo`]} />
                 <Cellule nom={`r${i}_perf`} label="Performance" num valeur={v(`r${i}_perf`, formBp(e?.perf_bp))} erreur={erreurs[`r${i}_perf`]} />
                 <Cellule nom={`r${i}_arrete`} label="Arrêté le" type="date" valeur={v(`r${i}_arrete`, e?.arrete_le)} erreur={erreurs[`r${i}_arrete`]} />

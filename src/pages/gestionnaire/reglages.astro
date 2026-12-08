@@ -430,7 +430,7 @@ const themeActuel = identiteThemeValide;
           <p class="aide">Affiché sur l’accueil de l’espace client et dans les rapports trimestriels. Un champ vide n’est pas montré. Le portrait, la fonction et la présentation se saisissent dans <a href="/gestionnaire/contenus/vous">Mon site, « Vous et vos photos »</a>.</p>
           <Champ nom="conseiller_nom" label="Prénom et nom" valeur={v('conseiller_nom', identite.conseiller_nom)} />
           <Champ nom="conseiller_telephone" label="Téléphone" valeur={v('conseiller_telephone', identite.conseiller_telephone)} aide="Vide : le téléphone de la page Contact du site." />
-          <Champ nom="conseiller_email" label="E-mail" valeur={v('conseiller_email', identite.conseiller_email)} erreur={erreurs.conseiller_email} />
+          <Champ nom="conseiller_email" label="E-mail" valeur={v('conseiller_email', identite.conseiller_email)} erreur={erreurs.conseiller_email} aide="Vide : l’adresse e-mail de la page Contact du site." />
         </fieldset>
         <fieldset class="themes">
           <legend class="etiquette">Thème</legend>

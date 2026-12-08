@@ -129,3 +129,24 @@ test('le fichier modèle de l’import est lu par l’import', async () => {
   assert.equal(lignes.length, 2, JSON.stringify(r));
   assert.ok(lignes.every((l) => /client/i.test(l.motif)), JSON.stringify(lignes));
 });
+
+test('l’import dit « client » dans son en-tête, et lit encore l’ancien nom de la colonne', async () => {
+  const { db, a } = monde();
+  const modele = await (await (modeleImport as unknown as () => Promise<Response> | Response)()).text();
+  assert.ok(modele.startsWith('client_email;'), modele.slice(0, 40));
+  const ancien = modele.replace('client_email', 'viewer_email');
+  const r = await analyserImport(db, a.id, ancien);
+  assert.equal(r.fatal, undefined);
+  assert.equal(r.lignes.length, 2, 'l’en-tête ne doit pas être lu comme une ligne de données');
+});
+
+test('un document sans fichier : le client a le retour et qui joindre, au nom de son cabinet', async () => {
+  const { db, a, env } = monde();
+  db.exec("INSERT INTO reglage (tenant_id, cle, valeur) VALUES (?, 'conseiller_telephone', '01 00 00 00 00') ON CONFLICT(tenant_id, cle) DO UPDATE SET valeur = excluded.valeur", a.id);
+  db.exec("INSERT INTO reglage (tenant_id, cle, valeur) VALUES (?, 'conseiller_nom', 'Dominique <Test>') ON CONFLICT(tenant_id, cle) DO UPDATE SET valeur = excluded.valeur", a.id);
+  const r = await envoyer(env, { url: '/fichiers/document/inconnu', hote: a.hote, cookie: ouvrirSession(db, a.viewerCompte) });
+  assert.equal(r.statut, 404);
+  assert.match(r.texte, /href="\/espace\/rapports"/);
+  assert.match(r.texte, /href="tel:0100000000"/);
+  assert.match(r.texte, /Dominique &lt;Test&gt;, /);
+});

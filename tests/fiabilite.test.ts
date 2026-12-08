@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { baseNeuve } from './support/d1.ts';
 import { ouvrirSession, troisCabinets } from './support/monde.ts';
 import { envoyer, environnement, reseau } from './support/serveur.ts';
-import { traiter } from '../src/lib/gestion';
+import { dateDeChamp, traiter } from '../src/lib/gestion';
 import { champsManquants, MODELES } from '../src/lib/site';
 import { dernierTrimestreClos } from '../src/lib/trimestre';
 import { aujourdhuiParis, estFutur } from '../src/lib/dates';
@@ -82,6 +82,20 @@ test('une valeur désactivée reste lisible et ne s’efface pas quand on réenr
     r1_id: a.donnees.portefeuille2, r1_libelle: 'Holding', r1_type: 'personne', r1_ordre: '1',
   }));
   assert.deepEqual(r.erreurs, {});
+});
+
+test('une date d’ouverture connue au mois reste dans son champ et ne s’efface pas à l’enregistrement', async () => {
+  const { db, a } = monde();
+  const d = a.donnees;
+  assert.deepEqual(['2020-09', '2016', '2020-09-14', null].map(dateDeChamp), ['2020-09-01', '2016-01-01', '2020-09-14', '']);
+  const e = db.un<{ id: string; portefeuille_id: string }>('SELECT id, portefeuille_id FROM enveloppe WHERE portefeuille_id = ? LIMIT 1', d.portefeuille)!;
+  db.exec("UPDATE enveloppe SET ouverte_en = '2020-09' WHERE id = ?", e.id);
+  const r = await traiter(db, a.id, d.viewer, 'enveloppes', formulaire({
+    pf: e.portefeuille_id, n: '1', r0_id: e.id, r0_libelle: 'Compte', r0_valo: '1000', r0_arrete: '2026-01-31', r0_ouverte: dateDeChamp('2020-09'),
+  }));
+  assert.deepEqual(r.erreurs, {});
+  assert.equal(db.un<{ o: string }>('SELECT ouverte_en AS o FROM enveloppe WHERE id = ?', e.id)!.o, '2020-09-01');
+  assert.match(readFileSync(new URL('../src/pages/gestionnaire/viewers/[id].astro', import.meta.url), 'utf8'), /dateDeChamp\(e\?\.ouverte_en\)/);
 });
 
 // ------------------------------------------------------------------ site et suppressions

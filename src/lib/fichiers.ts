@@ -6,6 +6,7 @@
 // commence pas, même si la base la contenait (défense en profondeur).
 
 import type { Base } from './db';
+import { echapper } from './markdown';
 
 // Forme minimale d'un bucket R2, pour ne pas dépendre d'un paquet de types (comme Base pour D1).
 export interface ObjetR2 {
@@ -164,23 +165,42 @@ const pageSimple = (statut: number, titre: string, corps: string): Response =>
     { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } },
   );
 
+/** Qui joindre quand un document manque : montré au client sur la page d'erreur, avec le nom de son cabinet. */
+export interface Contact {
+  cabinet: string;
+  nom: string | null;
+  telephone: string | null;
+  email: string | null;
+}
+
+const blocContact = (c?: Contact | null): string => {
+  if (!c) return '';
+  const qui = [c.nom, c.cabinet].filter((x): x is string => !!x).map(echapper).join(', ');
+  const tel = c.telephone ? `<br><a href="tel:${echapper(c.telephone.replace(/\(.*?\)|[^+\d]/g, ''))}">${echapper(c.telephone)}</a>` : '';
+  const mail = c.email ? `<br><a href="mailto:${echapper(c.email)}">${echapper(c.email)}</a>` : '';
+  return `<p>${qui}${tel}${mail}</p>`;
+};
+
 /** Un déploiement sans stockage de fichiers (la démonstration) le dit au lieu d'échouer. */
-export function pageSansStockage(): Response {
+export function pageSansStockage(retour?: string, contact?: Contact | null): Response {
   return pageSimple(
     503,
     'Les fichiers ne sont pas disponibles ici',
     '<p>Cette démonstration n’enregistre aucun fichier : le dépôt et le téléchargement de PDF et de logos n’y fonctionnent pas. Rien n’a été modifié.</p>' +
-      '<p>Les rapports trimestriels fabriqués par le cabinet restent consultables.</p><p>Utilisez le bouton « Précédent » de votre navigateur pour revenir.</p>',
+      '<p>Les rapports trimestriels fabriqués par le cabinet restent consultables.</p>' +
+      (retour ? `<p><a href="${retour}">Revenir à vos documents</a></p>` : '<p>Utilisez le bouton « Précédent » de votre navigateur pour revenir.</p>') +
+      blocContact(contact),
   );
 }
 
 /** Un document absent, étranger ou sans fichier : la même page pour tous, avec le chemin du retour. */
-export function pageDocumentIntrouvable(retour: string): Response {
+export function pageDocumentIntrouvable(retour: string, contact?: Contact | null): Response {
   return pageSimple(
     404,
     'Document introuvable',
     '<p>Ce document n’est pas, ou n’est plus, disponible. Votre conseiller peut vous le transmettre à nouveau.</p>' +
-      `<p><a href="${retour}">Revenir à vos documents</a></p>`,
+      `<p><a href="${retour}">Revenir à vos documents</a></p>` +
+      blocContact(contact),
   );
 }
 

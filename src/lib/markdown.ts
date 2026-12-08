@@ -2,7 +2,7 @@
 // citations, paragraphes. Tout le texte est échappé AVANT d'être interprété :
 // une balise saisie s'affiche comme du texte, jamais comme du HTML.
 
-function echapper(s: string): string {
+export function echapper(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
