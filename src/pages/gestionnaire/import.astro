@@ -48,6 +48,7 @@ const nomClasse = (await libellesDe(c.db, c.tenant.id, 'classe_actif')).lire;
 ---
 <Gestion titre="Import CSV">
   <h1>Import CSV</h1>
+  <p><a class="btn" href="/gestionnaire/modele-import.csv" download>Télécharger le fichier modèle</a></p>
   <p>Colonnes, dans cet ordre : <code>{COLONNES_IMPORT.join(';')}</code>, puis, facultative, <code>{COLONNE_PORTEFEUILLE}</code>. Séparateur point-virgule, UTF-8, décimale virgule, dates AAAA-MM-JJ. Rien n'est écrit avant votre confirmation.</p>
   <p class="aide">La colonne <code>{COLONNE_PORTEFEUILLE}</code> donne le libellé du portefeuille visé (casse et espaces de bord ignorés). Vous pouvez l'omettre pour un client qui n'a qu'un seul portefeuille actif ; pour un client qui en a plusieurs, elle est obligatoire et la ligne est refusée sans elle. Un portefeuille archivé ne reçoit aucun import.</p>
   <p class="aide">Exemple : <code>{COLONNES_IMPORT.join(';')};{COLONNE_PORTEFEUILLE}</code><br /><code>claire@demo.local;PEA;Actions Europe;actions;25000,00;1200,00;0,40;2026-10-31;Holding familiale</code></p>

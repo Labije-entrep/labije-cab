@@ -1,5 +1,5 @@
 // 7. Marqueurs. Le code ne connaît JAMAIS la clé d'une valeur de liste : il demande à la table de référence quelle valeur porte quel rôle.
-// Preuve : on renomme les clés des neuf listes de référence (et, avec elles, tout ce qui les porte), et les indicateurs, le kanban, le
+// Preuve : on renomme les clés des dix listes de référence (et, avec elles, tout ce qui les porte), et les indicateurs, le kanban, le
 // parcours et la liste du suivi sont identiques avant et après, mot pour mot.
 //
 // Ce qui tourne : le vrai script du navigateur (src/scripts/suivi.ts) dans un navigateur de poche (tests/support/dom.ts), branché sur le
@@ -147,10 +147,11 @@ const RENOMMAGE: Record<string, string[]> = {
   ],
   statut_mouvement: [`UPDATE mouvement SET statut = statut || ? WHERE viewer_id IN ${U} AND ? IS NOT NULL`],
   type_portefeuille: ['UPDATE portefeuille SET type = type || ? WHERE tenant_id = ?'],
+  type_enveloppe: [`UPDATE enveloppe SET type = type || ? WHERE portefeuille_id IN ${PF} AND ? IS NOT NULL`],
 };
 
-function renommerLesNeufListes(): void {
-  assert.deepEqual(Object.keys(RENOMMAGE).sort(), Object.keys(LISTES_DEFAUT).sort(), 'les neuf listes de référence, toutes');
+function renommerLesDixListes(): void {
+  assert.deepEqual(Object.keys(RENOMMAGE).sort(), Object.keys(LISTES_DEFAUT).sort(), 'les dix listes de référence, toutes');
   db.brut.exec('BEGIN');
   db.brut.exec('PRAGMA defer_foreign_keys = ON');
   for (const requetes of Object.values(RENOMMAGE)) {
@@ -164,7 +165,7 @@ function renommerLesNeufListes(): void {
   db.brut.exec('COMMIT');
 }
 
-test('renommer les clés des neuf listes : indicateurs, filtres, liste, kanban et parcours sont identiques avant et après', async () => {
+test('renommer les clés des dix listes : indicateurs, filtres, liste, kanban et parcours sont identiques avant et après', async () => {
   const avant = await ouvrir();
 
   // Le décor n'est pas vide : chaque vue a de quoi montrer, sinon l'égalité ne prouverait rien.
@@ -185,10 +186,10 @@ test('renommer les clés des neuf listes : indicateurs, filtres, liste, kanban e
   assert.ok(Object.keys(avant.filtres).length === 8, 'les huit indicateurs filtrent');
 
   const clesAvant = JSON.stringify(avant.etat.listes);
-  renommerLesNeufListes();
+  renommerLesDixListes();
   const apres = await ouvrir();
 
-  // Les clés ont vraiment changé, dans les neuf listes…
+  // Les clés ont vraiment changé, dans les dix listes…
   for (const liste of Object.keys(LISTES_DEFAUT)) {
     const av = avant.etat.listes[liste].map((v: { cle: string }) => v.cle);
     const ap = apres.etat.listes[liste].map((v: { cle: string }) => v.cle);
@@ -207,7 +208,7 @@ test('renommer les clés des neuf listes : indicateurs, filtres, liste, kanban e
 });
 
 test('après renommage, les écritures suivent : les anciennes clés sont refusées, les nouvelles acceptées, rien n\'est supposé', async () => {
-  renommerLesNeufListes();
+  renommerLesDixListes();
   const ecrire = (json: unknown) => envoyer(env, { url: '/api/suivi/sujet', hote: a.hote, cookie, json });
   const ancien = await ecrire({ contact_id: 'alice', texte: 'x', statut: 'afaire' });
   assert.equal(ancien.statut, 422, 'l\'ancienne clé n\'existe plus');

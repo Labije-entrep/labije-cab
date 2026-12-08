@@ -165,7 +165,7 @@ export interface Classe {
 }
 
 // Couleurs de série : des jetons (app.css), donc elles suivent le thème du cabinet. Aucune couleur littérale ici.
-const COULEURS = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)'];
+const COULEURS = ['var(--serie-1)', 'var(--serie-2)', 'var(--serie-3)', 'var(--serie-4)', 'var(--serie-5)', 'var(--serie-6)', 'var(--serie-7)', 'var(--serie-8)'];
 
 export function repartition(lignes: Ligne[], cibles: Cible[]): Classe[] {
   const total = lignes.reduce((s, l) => s + l.valorisation_cents, 0);

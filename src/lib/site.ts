@@ -372,6 +372,120 @@ export function lireFormulaire(m: Modele, f: FormData): { titre: string | null; 
   return { titre: g('meta_titre') || null, contenu };
 }
 
+// ---- Saisie par section, et brouillon à relire avant de publier.
+
+export interface Section {
+  id: string;
+  titre: string;
+  rangs: Rang[];
+}
+
+/** Le formulaire d'une page découpé en sections, chacune enregistrée à part. */
+export function sectionsDe(m: Modele, titre: string | null, c: Contenu): Section[] {
+  const rangs = aplatir(m, titre, c);
+  const simples = new Set(m.blocs.filter((b) => b.type === 'champ').map((b) => b.nom));
+  const estDe = (r: Rang, prefixe: string) => 'nom' in r && r.nom.startsWith(`${prefixe}.`);
+  const sections: Section[] = [
+    { id: 'entete', titre: 'Titre et introduction', rangs: rangs.filter((r) => 'nom' in r && simples.has(r.nom)) },
+  ];
+  for (const b of m.blocs) {
+    if (b.type === 'champ') continue;
+    const siens = rangs.filter((r) => estDe(r, b.nom));
+    // Une liste : un intertitre par élément, repris des rangs d'en-tête d'aplatir.
+    const avecIntertitres = b.type === 'liste'
+      ? siens.flatMap((r) => ('nom' in r && r.nom.endsWith(`.${b.champs[0].nom}`) ? [{ entete: `${b.libelle} ${Number(r.nom.split('.')[1]) + 1}` } as Rang, r] : [r]))
+      : siens;
+    sections.push({ id: b.nom, titre: b.libelle, rangs: avecIntertitres });
+  }
+  sections.push({ id: 'referencement', titre: 'Titre et description dans Google', rangs: rangs.filter((r) => 'nom' in r && r.nom.startsWith('meta_')) });
+  return sections.filter((x) => x.rangs.length > 0);
+}
+
+export interface Saisie {
+  titre: string | null;
+  contenu: Contenu;
+}
+
+/** La page telle qu'elle serait si seule la section `id` du formulaire reçu remplaçait celle de `base`. */
+export function fusionnerSection(m: Modele, id: string, f: FormData, base: Saisie): Saisie {
+  const lu = lireFormulaire(m, f);
+  const contenu: Contenu = { ...base.contenu };
+  if (id === 'referencement') {
+    if (lu.contenu.description) contenu.description = lu.contenu.description;
+    else delete contenu.description;
+    return { titre: lu.titre, contenu };
+  }
+  const cles = id === 'entete' ? m.blocs.filter((b) => b.type === 'champ').map((b) => b.nom) : m.blocs.filter((b) => b.nom === id).map((b) => b.nom);
+  for (const k of cles) contenu[k] = lu.contenu[k];
+  return { titre: base.titre, contenu };
+}
+
+export async function brouillonDe(db: Base, tenantId: string, cle: string): Promise<Saisie | null> {
+  const r = await db
+    .prepare("SELECT brouillon_json FROM page_contenu WHERE tenant_id = ? AND cle = ? AND langue = 'fr'")
+    .bind(tenantId, cle)
+    .first<{ brouillon_json: string | null }>();
+  if (!r?.brouillon_json) return null;
+  try {
+    const o = JSON.parse(r.brouillon_json);
+    return o && typeof o.contenu === 'object' ? { titre: typeof o.titre === 'string' ? o.titre : null, contenu: o.contenu } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Garde (ou efface, avec null) le brouillon d'une page, sans toucher à ce que le site affiche. */
+export async function garderBrouillon(db: Base, tenantId: string, cle: string, saisie: Saisie | null): Promise<void> {
+  const json = saisie ? JSON.stringify({ titre: saisie.titre, contenu: normaliserContenu(saisie.contenu) }) : null;
+  if (!(await pageContenu(db, tenantId, cle))) {
+    if (!json) return;
+    // Page jamais publiée : une ligne au contenu vide, que le site continue de traiter comme absente.
+    await db
+      .prepare("INSERT INTO page_contenu (id, tenant_id, cle, langue, titre, contenu_json, maj_le) VALUES (?, ?, ?, 'fr', NULL, '{}', ?)")
+      .bind(crypto.randomUUID(), tenantId, cle, new Date().toISOString())
+      .run();
+  }
+  await db.prepare("UPDATE page_contenu SET brouillon_json = ? WHERE tenant_id = ? AND cle = ? AND langue = 'fr'").bind(json, tenantId, cle).run();
+}
+
+export type GesteContenu = 'publier' | 'apercu' | 'abandonner';
+
+/**
+ * Les trois gestes d'une section : garder en brouillon pour relire, publier cette seule section, abandonner le brouillon.
+ * Un champ indispensable vidé : rien n'est écrit, ni sur le site ni dans le brouillon.
+ */
+export async function traiterSection(
+  db: Base,
+  tenantId: string,
+  m: Modele,
+  f: FormData,
+): Promise<{ geste: GesteContenu } | { manquants: [string, string][]; saisie: Saisie }> {
+  const brut = String(f.get('action') ?? '');
+  const geste: GesteContenu = brut === 'publier' || brut === 'abandonner' ? brut : 'apercu';
+  if (geste === 'abandonner') {
+    await garderBrouillon(db, tenantId, m.cle, null);
+    return { geste };
+  }
+  const section = String(f.get('section') ?? '');
+  const page = await chargerPage(db, tenantId, m.cle);
+  const live: Saisie = { titre: page.titre, contenu: page.c ?? {} };
+  const brouillon = await brouillonDe(db, tenantId, m.cle);
+  const propose = fusionnerSection(m, section, f, brouillon ?? live);
+  const publie = geste === 'publier' ? fusionnerSection(m, section, f, live) : null;
+  // Les champs indispensables sont ceux de l'en-tête ; une page jamais publiée doit les avoir avant sa première mise en ligne.
+  const manquants = section === 'entete' || (publie && !page.c) ? champsManquants(m, (publie ?? propose).contenu) : [];
+  if (manquants.length) return { manquants, saisie: propose };
+  if (!publie) {
+    await garderBrouillon(db, tenantId, m.cle, propose);
+    return { geste };
+  }
+  await enregistrerPage(db, tenantId, m.cle, publie.titre, publie.contenu);
+  // Le brouillon ne reste que s'il diffère encore du site.
+  const reste = brouillon && JSON.stringify(normaliserContenu(propose)) !== JSON.stringify(normaliserContenu(publie));
+  await garderBrouillon(db, tenantId, m.cle, reste ? propose : null);
+  return { geste };
+}
+
 // ---- Notes de marché.
 
 const COLONNES_NOTE = 'id, tenant_id, slug, langue, titre, chapeau, corps_md, date, publiee';

@@ -90,7 +90,7 @@ test('contenus : le grand titre d’une page ne s’enregistre pas vide', async 
   const { db, a, poster } = monde();
   for (const m of MODELES) assert.deepEqual(champsManquants(m, { titre: '' }), [['titre', 'Titre']], m.cle);
   const avant = db.un('SELECT * FROM page_contenu WHERE id = ?', a.donnees.pageContenu);
-  const r = await poster('/gestionnaire/contenus/accueil', { meta_titre: 'Accueil', titre: '   ' });
+  const r = await poster('/gestionnaire/contenus/accueil', { section: 'entete', action: 'publier', titre: '   ' });
   assert.equal(r.statut, 200, 'la page est réaffichée avec le refus');
   assert.deepEqual(db.un('SELECT * FROM page_contenu WHERE id = ?', a.donnees.pageContenu), avant);
 });
@@ -98,7 +98,7 @@ test('contenus : le grand titre d’une page ne s’enregistre pas vide', async 
 test('chaque suppression des écrans du gestionnaire demande confirmation', () => {
   const source = (f: string) => readFileSync(new URL(`../src/pages/gestionnaire/${f}`, import.meta.url), 'utf8');
   const viewer = source('viewers/[id].astro');
-  for (const marque of ['value="suppr_point"', 'value="suppr_mouvement"', 'value="pf_suppr"', 'fichiers/supprimer/']) {
+  for (const marque of ['value="suppr_point"', 'value="suppr_mouvement"', 'value="suppr_honoraire"', 'value="pf_suppr"', 'fichiers/supprimer/']) {
     const ligne = viewer.split('\n').find((l) => l.includes('<form') && l.includes(marque));
     assert.ok(ligne?.includes('data-confirmer'), marque);
   }

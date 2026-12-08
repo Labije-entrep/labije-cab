@@ -40,6 +40,7 @@ export const LISTES: InfoListe[] = [
   { id: 'categorie_doc', titre: 'Catégories de document', sert: 'Rapports des clients et bibliothèque interne.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'classe_actif', titre: 'Classes d’actifs', sert: 'Lignes des enveloppes, allocation cible, répartition de l’espace client.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'statut_mouvement', titre: 'Statuts de mouvement', sert: 'Mouvements affichés dans l’espace client.', terminable: false, terminal: SANS_TERMINAL },
+  { id: 'type_enveloppe', titre: 'Types d’enveloppe', sert: 'Assurance-vie, PEA, compte-titres… : le type d’une enveloppe de client.', terminable: false, terminal: SANS_TERMINAL },
   { id: 'type_portefeuille', titre: 'Types de portefeuille', sert: 'Personne, holding, SCI… : le type d’un portefeuille de client.', terminable: false, terminal: SANS_TERMINAL },
 ];
 
@@ -68,6 +69,7 @@ const USAGES: Record<Liste, string[]> = {
     'SELECT c.classe AS cle, COUNT(*) AS n FROM cible c JOIN portefeuille p ON p.id = c.portefeuille_id WHERE p.tenant_id = ? GROUP BY c.classe',
   ],
   statut_mouvement: ['SELECT m.statut AS cle, COUNT(*) AS n FROM mouvement m JOIN utilisateur u ON u.id = m.viewer_id WHERE u.tenant_id = ? GROUP BY m.statut'],
+  type_enveloppe: ['SELECT e.type AS cle, COUNT(*) AS n FROM enveloppe e JOIN portefeuille p ON p.id = e.portefeuille_id WHERE p.tenant_id = ? AND e.type IS NOT NULL GROUP BY e.type'],
   type_portefeuille: ['SELECT type AS cle, COUNT(*) AS n FROM portefeuille WHERE tenant_id = ? GROUP BY type'],
 };
 

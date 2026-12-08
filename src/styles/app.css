@@ -40,6 +40,9 @@
   --serie-3: #a2493a;
   --serie-4: #3d7ab8;
   --serie-5: #6e4fb5;
+  --serie-6: #5a6b7d;
+  --serie-7: #6d7f2c;
+  --serie-8: #a8447a;
 
   /* Courbe de l'espace client : valorisation et cumul des versements */
   --courbe-valeur: #1f5c63;
@@ -89,6 +92,9 @@
   --serie-3: #a2493a;
   --serie-4: #3d7ab8;
   --serie-5: #6e4fb5;
+  --serie-6: #5a6b7d;
+  --serie-7: #6d7f2c;
+  --serie-8: #a8447a;
   --courbe-valeur: #1f5c63;
   --courbe-versements: #7a6a55;
   /* Marque Labije (logos en SVG en ligne, composant MarqueLabije) : encre et rouille du pack, versions pour fond clair */
@@ -116,6 +122,9 @@
   --serie-3: #c9684e;
   --serie-4: #3fa98a;
   --serie-5: #9b7bd4;
+  --serie-6: #8fa3b8;
+  --serie-7: #a8b85a;
+  --serie-8: #d67fae;
   --courbe-valeur: #dcbf88;
   --courbe-versements: #7c8aa0;
   /* Marque Labije (logos en SVG en ligne, composant MarqueLabije) : encre et rouille du pack, versions pour fond sombre */
@@ -265,3 +274,35 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 400; line-height: 1.2; marg
   border-bottom: 1px solid var(--filet);
 }
 .table td.num, .table th.num { text-align: right; }
+
+/* Dossier client : vues d'une rubrique, retrait d'une ligne de grille, saisies groupées et repliées. */
+.vues { margin-bottom: var(--espace); }
+.visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.retirer { position: relative; display: inline-block; cursor: pointer; }
+.retirer input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.retirer span { display: inline-block; padding: 0.35rem 0.6rem; border: 1px solid var(--filet); font-size: 0.875rem; white-space: nowrap; }
+.retirer span::before { content: "✕ Retirer"; }
+.retirer input:checked + span { border-color: var(--alerte); color: var(--alerte); }
+.retirer input:checked + span::before { content: "Sera retiré (annuler)"; }
+.retirer input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+tr:has(.retirer input:checked) input.champ, tr:has(.retirer input:checked) select.champ { text-decoration: line-through; opacity: 0.6; }
+.bloc-saisie { border: 0; border-top: 1px solid var(--filet); margin: 0 0 var(--espace); padding: var(--espace-s) 0 0; }
+.bloc-saisie legend { font-family: var(--serif); font-size: 1.25rem; padding-right: var(--espace-s); }
+.repli { margin: var(--espace) 0; }
+.repli > summary { cursor: pointer; padding: var(--espace-s) 0; color: var(--accent); }
+.actions.en-ligne { margin: 0; flex-wrap: nowrap; align-items: center; }
+.actions.en-ligne .champ { min-width: 10rem; }
+.barre-edition { display: flex; flex-wrap: wrap; gap: var(--espace-xs); margin-bottom: var(--espace-xs); }
+.apercu-note { border: 1px dashed var(--filet); padding: var(--espace); margin-bottom: var(--espace); max-width: 44rem; }
+
+/* Repères d'une fiche client : libellé au-dessus, valeur dessous, en colonnes tant que la largeur le permet. */
+.reperes { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0 var(--espace-m); margin: 0 0 var(--espace-m); }
+.reperes div { padding: var(--espace-s) 0; border-top: 1px solid var(--filet); }
+.reperes dt { font-size: 0.875rem; color: var(--texte-2); }
+.reperes dd { margin: var(--espace-xs) 0 0; }
+.reperes + h2, .actions + h2 { margin-top: var(--espace-l); }
+/* Le libellé d’une ligne saisie se lit en entier : le tableau défile plutôt que de le tronquer. */
+.table input[name$="_libelle"] { min-width: 12rem; }
+.actions.en-ligne button { white-space: nowrap; }
+/* Sans cela, un libellé masqué (position absolue) sort du tableau qui défile et élargit toute la page sur téléphone. */
+.defile { position: relative; }

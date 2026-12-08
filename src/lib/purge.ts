@@ -32,6 +32,7 @@ const REQUETES: string[] = [
   `DELETE FROM consultation WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM mouvement WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM document WHERE viewer_id IN ${DU_LOCATAIRE}`,
+  `DELETE FROM honoraire WHERE viewer_id IN ${DU_LOCATAIRE}`,
   `DELETE FROM point WHERE portefeuille_id IN ${DES_PORTEFEUILLES}`,
   `DELETE FROM cible WHERE portefeuille_id IN ${DES_PORTEFEUILLES}`,
   `DELETE FROM ligne WHERE enveloppe_id IN (SELECT e.id FROM enveloppe e WHERE e.portefeuille_id IN ${DES_PORTEFEUILLES})`,

@@ -457,7 +457,7 @@ export async function traiter(
   // doivent appartenir au tenant du gestionnaire connecté.
   try {
     await exiger(db, tenantId, 'viewer', viewerId);
-    const type = { enveloppes: 'enveloppe', lignes: 'ligne', suppr_point: 'point', suppr_mouvement: 'mouvement' }[action] as
+    const type = { enveloppes: 'enveloppe', lignes: 'ligne', suppr_point: 'point', suppr_mouvement: 'mouvement', mouvement_statut: 'mouvement' }[action] as
       'enveloppe' | 'ligne' | 'point' | 'mouvement' | undefined;
     if (type) {
       for (const [cle, valeur] of f) {
@@ -489,7 +489,7 @@ export async function traiter(
     case 'fiche':
       return { onglet: 'fiche', erreurs: await enregistrerFiche(db, viewerId, f) };
     case 'enveloppes':
-      return { onglet: 'enveloppes', erreurs: await enregistrerEnveloppes(db, pf, f), pf };
+      return { onglet: 'enveloppes', erreurs: await enregistrerEnveloppes(db, tenantId, pf, f), pf };
     case 'lignes':
       return { onglet: 'lignes', erreurs: await enregistrerLignes(db, tenantId, viewerId, pf, f), pf };
     case 'cibles':
@@ -522,6 +522,13 @@ export async function traiter(
       return { onglet: 'portefeuilles', erreurs: await archiverPortefeuille(db, tenantId, viewerId, f, false) };
     case 'mouvement':
       return { onglet: 'mouvements', erreurs: await enregistrerMouvement(db, tenantId, viewerId, f) };
+    case 'mouvement_statut':
+      return { onglet: 'mouvements', erreurs: await changerStatutMouvement(db, tenantId, viewerId, f) };
+    case 'honoraire':
+      return { onglet: 'honoraires', erreurs: await enregistrerHonoraire(db, viewerId, f) };
+    case 'suppr_honoraire':
+      await db.prepare('DELETE FROM honoraire WHERE id = ? AND viewer_id = ?').bind(texte(f.get('id'), 64), viewerId).run();
+      return { onglet: 'honoraires', erreurs: {} };
     case 'suppr_mouvement':
       await db
         .prepare('DELETE FROM mouvement WHERE id = ? AND viewer_id = ?')
@@ -635,7 +642,7 @@ async function archiverPortefeuille(db: Base, tenantId: string, viewerId: string
 }
 
 /** Options des listes du cabinet, pour les écrans : [cle, libelle], dans l'ordre. */
-export async function optionsDe(db: Base, tenantId: string, liste: 'classe_actif' | 'statut_mouvement' | 'type_portefeuille' | 'categorie_doc'): Promise<[string, string][]> {
+export async function optionsDe(db: Base, tenantId: string, liste: 'classe_actif' | 'statut_mouvement' | 'type_portefeuille' | 'categorie_doc' | 'type_enveloppe'): Promise<[string, string][]> {
   return (await validateurDe(db, tenantId, liste)).options;
 }
 const norm = (s: string) => s.trim().toLowerCase();
@@ -679,20 +686,36 @@ async function enregistrerFiche(db: Base, viewerId: string, f: FormData): Promis
   const signee = date('allocation_signee_le');
   if (signee && estFutur(signee)) e.allocation_signee_le = MSG_FUTUR;
   const prochain = date('prochain_point');
+  // Faits accomplis : jamais dans le futur. Les échéances (revue, expiration) le sont par nature.
+  const passee = (cle: string): string | null => {
+    const d = date(cle);
+    if (d && estFutur(d)) e[cle] = MSG_FUTUR;
+    return d;
+  };
+  const faits = ['profil_maj_le', 'der_le', 'lettre_mission_le', 'rapport_conseil_le'].map(passee);
+  const echeances = ['revue_le', 'identite_expire_le', 'vigilance_le'].map(date);
+  const dettes = montant('dettes');
+  const dispo = montant('liquidites_dispo');
   if (Object.keys(e).length) return e;
   await db
     .prepare(
       `INSERT INTO fiche (utilisateur_id, mandat_ref, profil_risque, profil_note, horizon,
                           perte_max_cents, liquidite_cents, regle_reequilibrage,
-                          allocation_signee_le, allocation_motif, prochain_point)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          allocation_signee_le, allocation_motif, prochain_point,
+                          objectifs, profil_maj_le, der_le, lettre_mission_le, rapport_conseil_le,
+                          revue_le, identite_expire_le, vigilance_le, dettes_cents, liquidites_dispo_cents)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(utilisateur_id) DO UPDATE SET
          mandat_ref = excluded.mandat_ref, profil_risque = excluded.profil_risque,
          profil_note = excluded.profil_note, horizon = excluded.horizon,
          perte_max_cents = excluded.perte_max_cents, liquidite_cents = excluded.liquidite_cents,
          regle_reequilibrage = excluded.regle_reequilibrage,
          allocation_signee_le = excluded.allocation_signee_le,
-         allocation_motif = excluded.allocation_motif, prochain_point = excluded.prochain_point`,
+         allocation_motif = excluded.allocation_motif, prochain_point = excluded.prochain_point,
+         objectifs = excluded.objectifs, profil_maj_le = excluded.profil_maj_le, der_le = excluded.der_le,
+         lettre_mission_le = excluded.lettre_mission_le, rapport_conseil_le = excluded.rapport_conseil_le,
+         revue_le = excluded.revue_le, identite_expire_le = excluded.identite_expire_le, vigilance_le = excluded.vigilance_le,
+         dettes_cents = excluded.dettes_cents, liquidites_dispo_cents = excluded.liquidites_dispo_cents`,
     )
     .bind(
       viewerId,
@@ -706,13 +729,21 @@ async function enregistrerFiche(db: Base, viewerId: string, f: FormData): Promis
       signee,
       texte(f.get('allocation_motif'), 1000) || null,
       prochain,
+      texte(f.get('objectifs'), 1000) || null,
+      ...faits,
+      ...echeances,
+      dettes,
+      dispo,
     )
     .run();
   return {};
 }
 
-async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise<Erreurs> {
+async function enregistrerEnveloppes(db: Base, tenantId: string, pf: string, f: FormData): Promise<Erreurs> {
   const e: Erreurs = {};
+  const types = await validateurDe(db, tenantId, 'type_enveloppe');
+  const { results: actuels } = await db.prepare('SELECT id, type FROM enveloppe WHERE portefeuille_id = ?').bind(pf).all<{ id: string; type: string | null }>();
+  const typeActuel = new Map(actuels.map((x) => [x.id, x.type]));
   const n = entier(f.get('n'), 0, 200);
   const suppr: string[] = [];
   const maj: { id: string; v: unknown[] }[] = [];
@@ -722,8 +753,10 @@ async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise
     const id = g('id', 64);
     if (id && g('suppr', 1) === '1') { suppr.push(id); continue; }
     const libelle = g('libelle'), etab = g('etab'), ouverteS = g('ouverte', 10);
-    const valoS = g('valo', 20), perfS = g('perf', 20), arreteS = g('arrete', 10);
-    if (!id && !libelle && !etab && !valoS && !ouverteS && !perfS && !arreteS) continue;
+    const valoS = g('valo', 20), perfS = g('perf', 20), arreteS = g('arrete', 10), type = g('type', 40);
+    if (!id && !libelle && !etab && !valoS && !ouverteS && !perfS && !arreteS && !type) continue;
+    // Une valeur désactivée reste acceptée sur l'enveloppe qui la porte déjà.
+    if (type && !types.valide(type) && type !== typeActuel.get(id)) e[`r${i}_type`] = types.message;
     if (!libelle) e[`r${i}_libelle`] = 'Libellé requis.';
     const valo = lireEuros(valoS);
     if (valo === null) e[`r${i}_valo`] = MSG_EUROS;
@@ -734,7 +767,7 @@ async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise
     const ouverte = o?.date ?? null;
     const { date: arrete, message: mArrete } = datePassee(arreteS);
     if (mArrete) e[`r${i}_arrete`] = mArrete;
-    const v = [libelle, etab || null, ouverte, valo, perf, arrete, i];
+    const v = [libelle, etab || null, ouverte, valo, perf, arrete, i, type || null];
     if (id) maj.push({ id, v }); else ajout.push(v);
   }
   if (Object.keys(e).length) return e;
@@ -749,7 +782,7 @@ async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise
     await db
       .prepare(
         `UPDATE enveloppe SET libelle = ?, etablissement = ?, ouverte_en = ?, valorisation_cents = ?,
-                perf_bp = ?, arrete_le = ?, rang = ?
+                perf_bp = ?, arrete_le = ?, rang = ?, type = ?
           WHERE id = ? AND portefeuille_id = ?`,
       )
       .bind(...v, id, pf)
@@ -759,8 +792,8 @@ async function enregistrerEnveloppes(db: Base, pf: string, f: FormData): Promise
     await db
       .prepare(
         `INSERT INTO enveloppe (id, portefeuille_id, libelle, etablissement, ouverte_en, valorisation_cents,
-                                perf_bp, arrete_le, rang)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                perf_bp, arrete_le, rang, type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(nouvelId(), pf, ...v)
       .run();
@@ -1161,6 +1194,55 @@ async function importerPoints(db: Base, pf: string, f: FormData): Promise<Erreur
   return {};
 }
 
+/**
+ * Un mouvement n'a qu'un statut : le reste s'en déduit. « Terminé » : les statuts qui portent le marqueur `clos` dans la liste du
+ * cabinet (aucune clé écrite en dur). Sinon il est en cours, à l'étape qui correspond au rang du statut (de 1 à 3).
+ */
+async function avancement(db: Base, tenantId: string, statut: string): Promise<{ etape: number; enCours: number }> {
+  const clos = await clesMarqueesDe(db, tenantId, 'statut_mouvement', MARQUEUR.CLOS);
+  if (clos.includes(statut)) return { etape: 0, enCours: 0 };
+  const ouverts = (await validateurDe(db, tenantId, 'statut_mouvement')).options.map(([k]) => k).filter((k) => !clos.includes(k));
+  return { etape: Math.min(3, Math.max(1, ouverts.indexOf(statut) + 1)), enCours: 1 };
+}
+
+async function changerStatutMouvement(db: Base, tenantId: string, viewerId: string, f: FormData): Promise<Erreurs> {
+  const statuts = await validateurDe(db, tenantId, 'statut_mouvement');
+  const statut = texte(f.get('statut'), 30);
+  if (!statuts.valide(statut)) return { general: statuts.message };
+  const { etape, enCours } = await avancement(db, tenantId, statut);
+  await db
+    .prepare('UPDATE mouvement SET statut = ?, etape = ?, en_cours = ? WHERE id = ? AND viewer_id = ?')
+    .bind(statut, etape, enCours, texte(f.get('id'), 64), viewerId)
+    .run();
+  return {};
+}
+
+/** Un honoraire prélevé sur les avoirs : une trace, sans effet sur les valeurs ni sur la performance (les valorisations saisies en tiennent déjà compte). */
+async function enregistrerHonoraire(db: Base, viewerId: string, f: FormData): Promise<Erreurs> {
+  const e: Erreurs = {};
+  const { date, message } = datePassee(texte(f.get('date'), 10));
+  if (message) e.date = message;
+  const montant = lireEuros(texte(f.get('montant'), 20));
+  if (montant === null || montant <= 0) e.montant = MSG_EUROS;
+  if (Object.keys(e).length) return e;
+  await db
+    .prepare('INSERT INTO honoraire (id, viewer_id, date, montant_cents, libelle, cree_le) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(nouvelId(), viewerId, date, montant, texte(f.get('libelle'), 160) || null, maintenant())
+    .run();
+  return {};
+}
+
+export interface Honoraire { id: string; date: string; montant_cents: number; libelle: string | null }
+
+/** Les honoraires d'un client, du plus récent au plus ancien. L'appelant a vérifié que le client est de son cabinet. */
+export async function honorairesDuViewer(db: Base, viewerId: string): Promise<Honoraire[]> {
+  const { results } = await db
+    .prepare('SELECT id, date, montant_cents, libelle FROM honoraire WHERE viewer_id = ? ORDER BY date DESC, id')
+    .bind(viewerId)
+    .all<Honoraire>();
+  return results;
+}
+
 async function enregistrerMouvement(db: Base, tenantId: string, viewerId: string, f: FormData): Promise<Erreurs> {
   const e: Erreurs = {};
   const statuts = await validateurDe(db, tenantId, 'statut_mouvement');
@@ -1173,11 +1255,8 @@ async function enregistrerMouvement(db: Base, tenantId: string, viewerId: string
   if (montantS && montant === null) e.montant = MSG_EUROS;
   const statut = texte(f.get('statut'), 30);
   if (!statuts.valide(statut)) e.statut = statuts.message;
-  // « Terminé » : les statuts qui portent le marqueur `clos` dans la liste du cabinet (aucune clé écrite en dur).
-  const termine = (await clesMarqueesDe(db, tenantId, 'statut_mouvement', MARQUEUR.CLOS)).includes(statut);
-  const etape = termine ? 0 : entier(f.get('etape'), 1, 3);
-  const enCours = termine ? 0 : texte(f.get('en_cours'), 1) === '1' ? 1 : 0;
   if (Object.keys(e).length) return e;
+  const { etape, enCours } = await avancement(db, tenantId, statut);
   await db
     .prepare(
       `INSERT INTO mouvement (id, viewer_id, date, libelle, enveloppe, montant_cents, statut, en_cours, etape, detail)

@@ -55,6 +55,12 @@ const imagePartage = logo ? origineDuSite(Astro.locals.tenant, Astro.url) + logo
   </head>
   <body class="pub">
     <a class="evitement" href="#contenu">{l.evitement}</a>
+    {Astro.locals.apercu && (
+      <p class="bandeau-apercu" role="status">
+        {Astro.locals.apercu.brouillon ? 'Aperçu : ces modifications ne sont pas publiées.' : 'Aperçu : aucune modification en attente.'}
+        <a href={Astro.locals.apercu.retour}>Revenir à la saisie</a>
+      </p>
+    )}
     <header class="pub-haut">
       <div class="wrap pub-barre">
         <a class="pub-marque" href={chemin('accueil', langue)}>{logo && <img class="logo-cabinet" src={logo} alt="" height="32" />}{nom}</a>

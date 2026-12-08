@@ -1,6 +1,7 @@
 ---
 import Gestion from '../../../layouts/Gestion.astro';
 import { envDe } from '../../../lib/mail';
+import { rendreMarkdown } from '../../../lib/markdown';
 import { ACTIONS_NOTE, enregistrerNote, libelleEtatNote, noteParId, publieeApres, slugifier, slugPris, type ActionNote } from '../../../lib/site';
 
 const { DB } = envDe(Astro.locals);
@@ -21,6 +22,8 @@ const v = {
   publiee: existante ? existante.publiee === 1 : false,
 };
 const erreurs: Record<string, string> = {};
+// « Aperçu » : la note telle qu'elle se lira, sans rien enregistrer.
+let apercu = false;
 
 if (Astro.request.method === 'POST') {
   const f = await Astro.request.formData();
@@ -34,6 +37,7 @@ if (Astro.request.method === 'POST') {
   v.date = lire('date');
   // Plus de case à cocher : trois boutons. Une action inconnue n'est jamais devinée comme « publier » : on enregistre sans changer l'état.
   const brut = String(f.get('action') ?? '');
+  apercu = brut === 'apercu';
   const action: ActionNote = (ACTIONS_NOTE as string[]).includes(brut) ? (brut as ActionNote) : 'enregistrer';
   v.publiee = publieeApres(action, existante ? existante.publiee === 1 : false);
 
@@ -42,7 +46,8 @@ if (Astro.request.method === 'POST') {
   else if (await slugPris(DB, tenant.id, v.slug, existante?.id ?? '')) erreurs.slug = 'Cette adresse est déjà utilisée par une autre note.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) erreurs.date = 'Date invalide.';
 
-  if (Object.keys(erreurs).length === 0) {
+  if (apercu) v.publiee = existante ? existante.publiee === 1 : false;
+  if (!apercu && Object.keys(erreurs).length === 0) {
     const nid = await enregistrerNote(DB, tenant.id, existante?.id ?? null, {
       slug: v.slug,
       titre: v.titre,
@@ -63,6 +68,14 @@ const MESSAGES_OK: Record<string, string> = { '1': 'Enregistré.', publie: 'Note
   {ok && MESSAGES_OK[ok] && <p class="info" role="status">{MESSAGES_OK[ok]}</p>}
   {!nouvelle && <p class="aide" data-etat-note>État : <strong>{libelleEtatNote(existante!.publiee)}</strong></p>}
   {existante?.publiee === 1 && <p class="aide"><a href={`/notes/${existante.slug}`}>Voir la note publiée</a></p>}
+  {apercu && (
+    <section class="apercu-note" aria-label="Aperçu" id="apercu">
+      <p class="aide">Aperçu, rien n’est enregistré.</p>
+      <h2>{v.titre || 'Sans titre'}</h2>
+      {v.chapeau && <p><strong>{v.chapeau}</strong></p>}
+      <Fragment set:html={rendreMarkdown(v.corps_md)} />
+    </section>
+  )}
   <form method="post">
     <div class="groupe">
       <label class="etiquette" for="titre">Titre</label>
@@ -87,14 +100,43 @@ const MESSAGES_OK: Record<string, string> = { '1': 'Enregistré.', publie: 'Note
     </div>
     <div class="groupe">
       <label class="etiquette" for="corps_md">Texte</label>
+      <div class="barre-edition" role="toolbar" aria-label="Mise en forme" hidden>
+        <button class="btn" type="button" data-forme="titre">Titre</button>
+        <button class="btn" type="button" data-forme="gras">Gras</button>
+        <button class="btn" type="button" data-forme="liste">Liste</button>
+        <button class="btn" type="button" data-forme="lien">Lien</button>
+      </div>
       <textarea class="champ" id="corps_md" name="corps_md" rows="18">{v.corps_md}</textarea>
     </div>
     <div class="actions">
       <button class="btn-plein" type="submit" name="action" value="enregistrer">Enregistrer</button>
       {existante?.publiee === 1
         ? <button class="btn" type="submit" name="action" value="brouillon">Repasser en brouillon</button>
-        : <button class="btn" type="submit" name="action" value="publier">Publier</button>}
+        : <button class="btn" type="submit" name="action" value="publier" data-confirmer="Publier cette note ? Elle sera visible sur votre site.">Publier</button>}
+      <button class="btn" type="submit" name="action" value="apercu">Aperçu</button>
     </div>
     <p class="aide">Enregistrer ne change pas l’état de la note. {existante?.publiee === 1 ? 'Une note publiée est visible sur le site ; les chiffres de sa fiche d’actu ne bougent plus.' : 'Une note en brouillon n’est pas visible sur le site.'}</p>
   </form>
+  <script is:inline nonce={Astro.locals.nonce}>
+    // Mise en forme : écrit la syntaxe à la place de la personne, autour de ce qui est sélectionné.
+    (function () {
+      var barre = document.querySelector('.barre-edition'), zone = document.getElementById('corps_md');
+      if (!barre || !zone) return;
+      barre.hidden = false;
+      barre.addEventListener('click', function (e) {
+        var forme = e.target.getAttribute('data-forme');
+        if (!forme) return;
+        var a = zone.selectionStart, b = zone.selectionEnd, choisi = zone.value.slice(a, b);
+        var debutLigne = zone.value.lastIndexOf('\n', a - 1) + 1;
+        if (forme === 'titre') zone.setRangeText('## ', debutLigne, debutLigne, 'end');
+        else if (forme === 'liste') zone.setRangeText(zone.value.slice(debutLigne, b).split('\n').map(function (l) { return '- ' + l; }).join('\n'), debutLigne, b, 'end');
+        else if (forme === 'gras') zone.setRangeText('**' + (choisi || 'texte en gras') + '**', a, b, 'end');
+        else {
+          var url = window.prompt('Adresse du lien (https://…)');
+          if (url) zone.setRangeText('[' + (choisi || 'texte du lien') + '](' + url.trim() + ')', a, b, 'end');
+        }
+        zone.focus();
+      });
+    })();
+  </script>
 </Gestion>

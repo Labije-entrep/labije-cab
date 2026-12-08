@@ -2,7 +2,7 @@
 // qu'il faut surveiller. Les tâches sont les lignes de la table `sujet` (le kanban du suivi montre les mêmes) ; les relances sont la
 // date « Prochaine relance » d'un contact. Chaque requête est bornée au locataire.
 
-import { estFutur } from './dates';
+import { aujourdhuiParis, estFutur } from './dates';
 import type { Base } from './db';
 import { dateCourte, euros } from './format';
 import { seuilArrete, viewersResumes, type ViewerResume } from './gestion';
@@ -79,7 +79,7 @@ export interface Alerte { texte: string; detail: string; href: string }
  * Ce qui n'est pas une tâche saisie mais demande un geste : arrêtés anciens ou absents, point d'historique qui diverge des
  * enveloppes. Les échéances propres à un client (documents réglementaires, revues) s'ajoutent à cette liste.
  */
-export async function aSurveiller(db: Base, tenantId: string, clients?: ViewerResume[]): Promise<Alerte[]> {
+export async function aSurveiller(db: Base, tenantId: string, clients?: ViewerResume[], aujourdhui = aujourdhuiParis()): Promise<Alerte[]> {
   const viewers = clients ?? (await viewersResumes(db, tenantId));
   const jours = (await seuilsDe(db, tenantId)).arrete;
   const seuil = seuilArrete(jours);
@@ -97,7 +97,35 @@ export async function aSurveiller(db: Base, tenantId: string, clients?: ViewerRe
       });
     }
   }
+  alertes.push(...(await echeancesClients(db, tenantId, aujourdhui, lien)));
   return alertes;
+}
+
+/** Combien de jours avant une échéance elle apparaît dans « À surveiller ». */
+export const PREAVIS_ECHEANCE = 30;
+const ECHEANCES: [colonne: 'revue_le' | 'identite_expire_le' | 'vigilance_le', avant: string, apres: string][] = [
+  ['revue_le', 'revue du profil à faire le', 'revue du profil en retard depuis le'],
+  ['identite_expire_le', 'pièce d’identité à renouveler avant le', 'pièce d’identité expirée depuis le'],
+  ['vigilance_le', 'vigilance anti-blanchiment à revoir le', 'vigilance anti-blanchiment en retard depuis le'],
+];
+
+/** Les échéances saisies sur la fiche des clients actifs, dépassées ou à moins de 30 jours. Une aide au suivi, rien de plus. */
+async function echeancesClients(db: Base, tenantId: string, aujourdhui: string, lien: (id: string, onglet: string) => string): Promise<Alerte[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.id, u.nom, f.revue_le, f.identite_expire_le, f.vigilance_le FROM fiche f
+         JOIN utilisateur u ON u.id = f.utilisateur_id
+        WHERE u.tenant_id = ? AND u.role = 'viewer' AND u.actif = 1 ORDER BY u.nom, u.id`,
+    )
+    .bind(tenantId)
+    .all<{ id: string; nom: string; revue_le: string | null; identite_expire_le: string | null; vigilance_le: string | null }>();
+  const limite = plusJours(aujourdhui, PREAVIS_ECHEANCE);
+  return results.flatMap((r) =>
+    ECHEANCES.flatMap(([colonne, avant, apres]) => {
+      const d = r[colonne];
+      return d && d <= limite ? [{ texte: r.nom, detail: `${d < aujourdhui ? apres : avant} ${dateCourte(d)}`, href: lien(r.id, '?onglet=fiche') }] : [];
+    }),
+  );
 }
 
 /**
