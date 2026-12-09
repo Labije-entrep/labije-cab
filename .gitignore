@@ -12,3 +12,5 @@ wrangler.prod.toml
 wrangler.cron.prod.toml
 # Démo en ligne : elle porte un identifiant (database_id), jamais dans le dépôt.
 wrangler.demo.toml
+# Fichiers de transfert de données (données personnelles) : jamais dans le dépôt.
+transfert*.sql
