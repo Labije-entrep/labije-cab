@@ -281,6 +281,47 @@ Dans `/admin/reglages` :
 
 **Preuve :** `https://console.<domaine de A>/plateforme` affiche ces informations, et l'avertissement « Identité de la plateforme incomplète » a disparu.
 
+### Étape 10 bis. Reprendre la saisie du pilote (facultatif)
+
+À faire seulement si le pilote a saisi dans la démonstration en ligne des données à garder (contacts, échanges, tâches, clients). Un script prépare un fichier SQL ; **il ne l'applique jamais lui-même**, c'est vous qui le relisez puis l'appliquez.
+
+1. Le cabinet d'arrivée doit exister (étape 9 : console `/admin`). Notez son identifiant (colonne `id` de la table `tenant`, du genre `tnt_…`).
+2. Préparez le fichier. La source (la démonstration) n'est lue que par des `SELECT`. Choisissez les groupes à reprendre :
+
+```bash
+node scripts/transfert-cabinet.mjs \
+  --source-base labije-cab-demo --source-flags "--remote -c wrangler.demo.toml" --source-cabinet tnt_demo \
+  --cible-base labije-cab --cible-flags "--remote -c wrangler.prod.toml" --cible-cabinet <identifiant du cabinet> \
+  --inclure crm,clients --sortie transfert.sql
+node scripts/transfert-cabinet.mjs --aide        # liste des groupes et des options
+```
+
+| Groupe | Ce qui part |
+| --- | --- |
+| `crm` | Contacts, échanges, tâches, équipe (membres) |
+| `clients` | Comptes clients, portefeuilles, enveloppes, lignes, historique de valeur, mouvements, honoraires, fiches, brouillons et journal des rapports |
+| `contenu` | Textes du site et réglages (sauf thème et adresses). Les textes d'exemple de la démonstration non réécrits partent aussi : à relire |
+| `listes` | Listes de valeurs du cabinet (étapes, classes d'actifs…) |
+| `actus` | Notes de marché et encart Actus |
+
+3. Lisez le bilan affiché : par table, les lignes lues, transférées, écartées (jeu de démonstration, références manquantes, trop volumineuses) et les références vidées. Ouvrez `transfert.sql` : il ne contient que des `INSERT`.
+4. Notez un point de restauration, puis appliquez :
+
+```bash
+npx wrangler d1 time-travel info labije-cab -c wrangler.prod.toml
+npx wrangler d1 execute labije-cab --remote -c wrangler.prod.toml --file=transfert.sql
+```
+
+5. Supprimez `transfert.sql` quand c'est fait : il contient des données personnelles (il est ignoré par Git, mais ne le laissez pas traîner).
+
+À savoir :
+- **Le jeu de démonstration est écarté** : les contacts, clients et portefeuilles fictifs des fichiers `seeds/` ne partent pas, ni ce qui s'y rattache (un échange noté sur une fiche fictive est écarté avec elle). Une fiche fictive que le pilote aurait modifiée est écartée aussi. L'option `--garder-jeu-demo` désactive ce filtre.
+- **Jamais transférés** : les comptes du cabinet (associés, collaborateurs : ils se créent dans la console), les sessions et liens de connexion, les journaux, les cours de marché, le contrat et la facturation, le thème et les adresses du cabinet.
+- **Les rapports générés et les fichiers** (portraits, logos, PDF déposés) ne passent pas par un fichier SQL : à régénérer depuis le suivi du trimestre, ou à redéposer. Le journal des rapports remis est repris, sans le lien vers le document.
+- **Un client transféré reçoit son accès** dès qu'il se connecte avec son adresse : ne transférez pas de clients tant que la production n'est pas prête à les accueillir.
+- **Refus en cas de collision** : si un identifiant ou un courriel existe déjà dans la cible, rien n'est écrit. Le transfert est fait pour un cabinet neuf, une seule fois.
+- Le script a été essayé sur deux bases locales ; **il n'a jamais été joué sur la démonstration en ligne ni sur la production**. Lancez-le d'abord sans l'appliquer et relisez le bilan.
+
 ### Étape 11. Contrôle de fumée
 
 À faire **avant** de livrer un cabinet :
