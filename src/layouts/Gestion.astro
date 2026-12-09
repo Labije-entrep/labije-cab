@@ -122,7 +122,7 @@ const logo = !admin && Astro.locals.tenant ? await urlLogoCabinet(envDe(Astro.lo
   .gest-menu button:hover { color: var(--accent-clair); }
   .gest .gest-burger { display: none; }
   @media (max-width: 48rem) {
-    .gest .gest-burger { display: inline-block; }
+    .gest .gest-burger { display: inline-block; padding: 0.55rem 1rem; min-height: 2.75rem; }
     .gest-menu { display: none; width: 100%; flex-direction: column; gap: var(--espace-s); padding-bottom: var(--espace-m); }
     .gest-menu.ouvert { display: flex; }
   }

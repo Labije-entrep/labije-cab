@@ -391,7 +391,7 @@ npx wrangler deploy -c wrangler.cron.prod.toml
 | **Stockage de fichiers réel** (R2) | Jamais essayé en réel. |
 | **Cours de marché réels** | Aucun appel réel ; formes de réponse lues dans la documentation du fournisseur. |
 | **Sauvegarde automatisée** de la base, avec alerte | À mettre en place. |
-| **Défaut d'affichage mobile** : le contenu principal reste collé au bord gauche | Signalé, non corrigé. |
+| **Affichage mobile** : en-têtes de l'espace client et du gestionnaire sur écran étroit (320 à 375 px) | Corrigé (le nom du cabinet ne passe plus sous le bouton Menu). Vérifié à l'écran dans un navigateur émulé, pas sur un téléphone réel. |
 | **Textes juridiques** : mentions de la plateforme, politique de confidentialité | Provisoires. |
 | **Marque blanche** | Volontairement non prévue pour l'instant. |
 
