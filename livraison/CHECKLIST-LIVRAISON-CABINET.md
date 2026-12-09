@@ -4,7 +4,7 @@
 
 ## 0. Avant de commencer
 - [ ] Le cabinet a signé le **DPA** (sans date de DPA, la console refuse la mise en production).
-- [ ] Vous disposez de : raison sociale, SIREN, adresse de facturation, contact de facturation, adresse e-mail du premier gestionnaire, thème choisi.
+- [ ] Vous disposez de : raison sociale, SIREN, adresse de facturation, contact de facturation, adresse e-mail du premier gestionnaire, thème choisi (**Clair**, par défaut, ou **Maison** ; il n'y en a que deux et le client ne choisit pas le sien).
 - [ ] Les **modules** souscrits sont connus : le socle est obligatoire, Pilotage et Site vitrine sont optionnels. Il n'existe pas d'offre « site seul ».
 - [ ] La formule : annuelle (engagement de 12 mois) ou mensuelle, les accès inclus (3 par défaut), les frais d'installation.
 - [ ] Le **nom d'hôte** du cabinet (par exemple `patrimoine.cabinet.fr`) et la personne qui peut poser un enregistrement CNAME chez son hébergeur DNS.
@@ -46,11 +46,12 @@ Principe : **les visiteurs cherchent le cabinet par son nom**, donc l'adresse du
 
 ## 5. Si le module Site vitrine est souscrit
 - [ ] Recueillir les contenus du cabinet, page par page (accueil, approche, parcours, contact, mentions légales) : titres, textes, questions fréquentes, coordonnées.
-- [ ] Les saisir dans Contenus, ou les faire saisir par le cabinet.
-- [ ] Renseigner Réglages › Identité (nom affiché, logo, thème) et Mentions légales.
+- [ ] Recueillir aussi **ce que le cabinet doit fournir pour que le site et l'espace client ne soient pas vides** : le nom et la fonction du conseiller, son **portrait** et les photos du bureau et de la ville (JPEG, PNG ou WebP, 2 Mo au plus), sa présentation, son lien de prise de rendez-vous, la **mention des risques**, les **situations types** de l'accueil, les **étapes de la méthode**, les **lignes d'honoraires** et les convictions de la page Approche.
+- [ ] Les saisir dans Mon site (onglets Pages et « Vous et vos photos »), ou les faire saisir par le cabinet, avec « Publier cette section ».
+- [ ] Renseigner Réglages › Identité : nom affiché, **le conseiller montré aux clients** (prénom et nom, téléphone et e-mail **publics**), logo, thème ; puis Mentions légales.
 - [ ] Publier une ou deux notes de marché pour que la page Notes ne soit pas vide.
 - [ ] **Preuve** : les six pages du site répondent sur le nom d'hôte du cabinet, sans mention « (exemple) » ni texte provisoire.
-- [ ] Rappel au cabinet : le formulaire de contact envoie un courriel à l'adresse choisie.
+- [ ] Rappel au cabinet : le formulaire de contact envoie un courriel à l'adresse choisie, **crée un prospect** dans Prospects et une **tâche** sur la page Aujourd'hui.
 
 ## 6. Si le module Pilotage est souscrit
 - [ ] Vérifier les listes de référence (étapes, types de contact, statuts) et les adapter au vocabulaire du cabinet.
@@ -58,9 +59,11 @@ Principe : **les visiteurs cherchent le cabinet par son nom**, donc l'adresse du
 - [ ] Importer les contacts existants ou en créer quelques-uns avec le cabinet.
 
 ## 7. Les clients du cabinet
-- [ ] Créer les premiers clients (ou promouvoir des contacts).
-- [ ] Saisir enveloppes, lignes et deux arrêtés (ou importer un fichier CSV).
-- [ ] **Preuve** : le client voit sa valorisation et sa performance dans son espace.
+- [ ] Créer les premiers clients (Clients › « Nouveau client »), ou créer l'espace client d'un contact depuis sa fiche.
+- [ ] Saisir enveloppes, lignes et deux arrêtés (ou importer un fichier CSV, colonne `client_email`).
+- [ ] Saisir les **honoraires** prélevés (fiche client › Mouvements) : les valeurs d'arrêté sont déjà nettes, ne pas les déduire des retraits.
+- [ ] Préparer, relire et publier le premier **rapport trimestriel** (fiche client › Documents), ou déposer le PDF du cabinet.
+- [ ] **Preuve** : le client voit sa valorisation, sa performance nette de frais, le bloc « Votre conseiller » et son rapport dans son espace.
 
 ## 8. Facturation
 - [ ] Le **bon de commande** est préparé par le traitement quotidien. Contrôler l'identité de facturation (SIREN, adresse, contact) avant de l'émettre.

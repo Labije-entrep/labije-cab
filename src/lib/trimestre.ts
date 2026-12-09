@@ -57,6 +57,16 @@ export function trimestresProposes(date: Date, n = 12): string[] {
   return sortie;
 }
 
+/**
+ * Ce que le client attend : le rapport du dernier trimestre clos s'il était déjà suivi à sa fin et que rien n'est publié
+ * (« en préparation ») ; sinon le prochain, après la fin du trimestre en cours.
+ */
+export function attenteRapport(date: Date, premierPoint: string | null, publies: (string | null)[]): { enPreparation: string | null; apres: string } {
+  const clos = dernierTrimestreClos(date);
+  const suivi = premierPoint !== null && premierPoint.slice(0, 10) <= finTrimestre(clos)!;
+  return { enPreparation: suivi && !publies.includes(clos) ? clos : null, apres: finTrimestre(trimestreDe(date))! };
+}
+
 /** Le premier jour du trimestre : « 2026-T3 » -> « 2026-07-01 ». */
 export function debutTrimestre(cle: string): string | null {
   const l = lireTrimestre(cle);

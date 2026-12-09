@@ -7,6 +7,7 @@
 
 import type { Base } from './db';
 import { echapper } from './markdown';
+import { THEMES, themeValide } from './themes';
 
 // Forme minimale d'un bucket R2, pour ne pas dépendre d'un paquet de types (comme Base pour D1).
 export interface ObjetR2 {
@@ -156,14 +157,27 @@ export function servirPdf(octets: Uint8Array, titre: string): Response {
   });
 }
 
-const pageSimple = (statut: number, titre: string, corps: string): Response =>
-  new Response(
-    `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-      `<meta name="robots" content="noindex"><title>${titre}</title></head>` +
-      `<body style="font-family: system-ui, sans-serif; max-width: 34rem; margin: 4rem auto; padding: 0 1.5rem; line-height: 1.6">` +
-      `<h1 style="font-weight: 300">${titre}</h1>${corps}</body></html>`,
+/** La charte du cabinet sur une page servie hors des gabarits : son logo, son nom et les couleurs de son thème. */
+export interface Charte {
+  cabinet: string;
+  logo: string | null;
+  theme: string;
+}
+
+const pageSimple = (statut: number, titre: string, corps: string, charte?: Charte | null): Response => {
+  const t = THEMES.find((x) => x.id === themeValide(charte?.theme))!;
+  const tete = charte
+    ? `<p style="display:flex;align-items:center;gap:.75rem;font-family:Georgia,serif;font-size:1.25rem">` +
+      `${charte.logo ? `<img src="${echapper(charte.logo)}" alt="" height="32">` : ''}<span>${echapper(charte.cabinet)}</span></p>`
+    : '';
+  return new Response(
+    `<!doctype html><html lang="fr" style="background:${t.fond};color:${t.texte}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<meta name="robots" content="noindex"><title>${titre}${charte ? ` · ${echapper(charte.cabinet)}` : ''}</title></head>` +
+      `<body style="font-family: system-ui, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1.5rem; line-height: 1.6">` +
+      `${tete}<h1 style="font-family: Georgia, serif; font-weight: 400">${titre}</h1>${corps.replaceAll('<a href=', `<a style="color:${t.accent}" href=`)}</body></html>`,
     { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } },
   );
+};
 
 /** Qui joindre quand un document manque : montré au client sur la page d'erreur, avec le nom de son cabinet. */
 export interface Contact {
@@ -182,7 +196,7 @@ const blocContact = (c?: Contact | null): string => {
 };
 
 /** Un déploiement sans stockage de fichiers (la démonstration) le dit au lieu d'échouer. */
-export function pageSansStockage(retour?: string, contact?: Contact | null): Response {
+export function pageSansStockage(retour?: string, contact?: Contact | null, charte?: Charte | null): Response {
   return pageSimple(
     503,
     'Les fichiers ne sont pas disponibles ici',
@@ -190,17 +204,19 @@ export function pageSansStockage(retour?: string, contact?: Contact | null): Res
       '<p>Les rapports trimestriels fabriqués par le cabinet restent consultables.</p>' +
       (retour ? `<p><a href="${retour}">Revenir à vos documents</a></p>` : '<p>Utilisez le bouton « Précédent » de votre navigateur pour revenir.</p>') +
       blocContact(contact),
+    charte,
   );
 }
 
 /** Un document absent, étranger ou sans fichier : la même page pour tous, avec le chemin du retour. */
-export function pageDocumentIntrouvable(retour: string, contact?: Contact | null): Response {
+export function pageDocumentIntrouvable(retour: string, contact?: Contact | null, charte?: Charte | null): Response {
   return pageSimple(
     404,
     'Document introuvable',
     '<p>Ce document n’est pas, ou n’est plus, disponible. Votre conseiller peut vous le transmettre à nouveau.</p>' +
       `<p><a href="${retour}">Revenir à vos documents</a></p>` +
       blocContact(contact),
+    charte,
   );
 }
 

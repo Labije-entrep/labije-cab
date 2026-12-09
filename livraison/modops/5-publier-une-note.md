@@ -2,17 +2,17 @@
 
 *Labije Cab, fiche pratique du gestionnaire. Une page. Actus : module Pilotage. Notes : module Site vitrine.*
 
-## 1. Saisir l'actu du jour
-Menu **Actus** : une fiche par jour. Le bloc **« Chiffres »** se remplit seul à partir des cours du marché. Vous saisissez le **résumé**, les **faits**, ce qu'il y a **« à dire aux clients »**, les mots-clés et la source. Vous pouvez coller le texte d'origine tel quel. Enregistrez.
+## 1. Lire l'actu du jour
+Sur la page **Aujourd'hui**, l'encart **Marchés** donne l'essentiel ; **« Actus et marchés »** ouvre la page complète. Une fiche par jour : le bloc **« Chiffres »** se remplit seul à partir des cours du marché. Vous saisissez le **résumé**, les **faits**, ce qu'il y a **« à dire aux clients »**, les mots-clés et la source. Enregistrez.
 
 ## 2. En faire une note
-Depuis l'actu enregistrée, créez une **note de marché**. Vous pouvez aussi créer une note à la main depuis le menu **Notes**.
+Depuis l'actu enregistrée, créez une **note de marché**. Vous pouvez aussi créer une note à la main : **Mon site › Notes de marché › « Nouvelle note »**.
 
 ## 3. La rédiger
-Une note est d'abord un **brouillon**, invisible du public. Rédigez son titre, son chapeau et son texte. Les intertitres se notent avec `##`, les paragraphes se séparent par une ligne vide.
+Une note est d'abord un **brouillon**, invisible du public. L'éditeur propose **Titre**, **Adresse**, **Date**, **Chapeau** et **Texte**, avec une barre **Titre / Gras / Liste / Lien**. Les paragraphes se séparent par une ligne vide. **« Enregistrer »** garde le brouillon, **« Aperçu »** montre le rendu.
 
 ## 4. La publier
-Cliquez sur **« Publier »** : son statut devient « Publié » et elle apparaît sur la page **Notes** de votre site public. **« Repasser en brouillon »** la retire du site sans la supprimer.
+Cliquez sur **« Publier »**, puis confirmez (« Publier cette note ? Elle sera visible sur votre site. ») : elle apparaît sur la page **Notes** de votre site public. **« Repasser en brouillon »** la retire du site sans la supprimer.
 
 ## Bon à savoir
 - Les chiffres d'une actu **ne bougent plus** une fois sa note publiée.

@@ -2,6 +2,8 @@
 
 *Labije Cab, fiche pratique du pilote. Une page, aucune connaissance technique requise.*
 
+> **À lire d'abord (décembre 2026).** La démonstration en ligne **n'a pas encore été mise à jour** avec les évolutions de décembre : elle montre l'ancienne version (menu à entrées plus nombreuses, « viewer » à la place de « client », cinq thèmes, ancienne page Approche, pas de nom de conseiller, pas de rapport trimestriel fabriqué). Les fiches « Créer un client », « Remplir un client », « Suivre un contact » et « Paramétrer mon site » décrivent la **nouvelle** version : les libellés peuvent différer à l'écran tant que la démonstration n'est pas redéployée.
+
 ## Ce dont vous avez besoin
 - Un ordinateur avec un navigateur (Chrome, Edge, Firefox ou Safari).
 - **L'adresse de la démonstration** (elle finit par `/demo`) et, pour la démonstration en ligne, **l'identifiant et le code d'accès**, que Labije Software vous a envoyés.
@@ -17,7 +19,7 @@ Vous pouvez garder plusieurs onglets ouverts, un par espace et un pour le site. 
 
 ## Que faire ?
 Essayez comme si c'était votre cabinet. Les données sont fictives : **vous ne pouvez rien casser**.
-- **Créer un client**, puis remplir sa fiche.
+- **Créer un client** (menu Clients), puis remplir sa fiche.
 - **Faire un arrêté** et regarder le tableau de bord d'un client.
 - **Publier une note** et la voir apparaître sur le site.
 - **Modifier votre site** : textes, couleurs, logo, puis le regarder côté visiteur.

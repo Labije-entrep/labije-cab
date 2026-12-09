@@ -70,8 +70,21 @@ export async function enregistrerDemande(db: Base, tenantId: string, d: Demande,
     );
     if (type) requetes.push(db.prepare('INSERT INTO contact_type (tenant_id, contact_id, type) VALUES (?, ?, ?)').bind(tenantId, id, type));
   }
-  const coordonnees = connu && d.telephone ? ` (téléphone indiqué : ${uneLigne(d.telephone)})` : '';
-  const texte = `Rappeler : message reçu par le site, « ${uneLigne(d.objet)} »${coordonnees}\n${d.message}`.slice(0, 2000);
+  // La tâche reste courte ; le message entier se lit dans les échanges de la fiche. Sans aucun type d'échange, il reste sur la tâche.
+  const types = await valeursDe(db, tenantId, 'type_echange');
+  const typeEchange = (types.find((t) => t.cle === 'mail') ?? types[types.length - 1])?.cle ?? null;
+  const coordonnees = connu && d.telephone ? `Téléphone indiqué : ${uneLigne(d.telephone)}\n` : '';
+  const recu = `Message reçu par le site, « ${uneLigne(d.objet)} »\n${coordonnees}\n${d.message}`.slice(0, 5000);
+  const titre = `Rappeler : message reçu par le site, « ${uneLigne(d.objet)} »`;
+  const texte = typeEchange ? titre : `${titre}\n${d.message}`.slice(0, 2000);
+  if (typeEchange) {
+    requetes.push(
+      db.prepare('INSERT INTO echange (id, tenant_id, contact_id, date, type, note, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(crypto.randomUUID(), tenantId, id, aujourdhui, typeEchange, recu, horodatage),
+      db.prepare('UPDATE contact SET dernier_echange = ?, type_echange = ?, maj_le = ? WHERE id = ? AND tenant_id = ? AND (dernier_echange IS NULL OR dernier_echange <= ?)')
+        .bind(aujourdhui, typeEchange, horodatage, id, tenantId, aujourdhui),
+    );
+  }
   requetes.push(
     db
       .prepare('INSERT INTO sujet (id, tenant_id, contact_id, texte, statut, echeance, origine, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

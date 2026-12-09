@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { journaliser } from '../../../lib/espace';
-import { documentAccessible, pageDocumentIntrouvable, pageSansStockage, servir, servirPdf } from '../../../lib/fichiers';
+import { documentAccessible, pageDocumentIntrouvable, pageSansStockage, servir, servirPdf, urlLogoCabinet } from '../../../lib/fichiers';
 import { envDe } from '../../../lib/mail';
 import { PREFIXE_BASE, conseillerDe, pdfEnBase } from '../../../lib/rapport';
 
@@ -20,7 +20,8 @@ export const GET: APIRoute = async (ctx) => {
   const client = utilisateur.role === 'viewer';
   const retour = client ? '/espace/rapports' : '/gestionnaire/clients';
   const contact = async () => (client ? { cabinet: tenant.nom, ...(await conseillerDe(env.DB, tenant.id)) } : null);
-  const absent = async () => pageDocumentIntrouvable(retour, await contact());
+  const charte = async () => ({ cabinet: tenant.nom, theme: tenant.theme ?? '', logo: await urlLogoCabinet(env.DB, tenant.id) });
+  const absent = async () => pageDocumentIntrouvable(retour, await contact(), await charte());
   const doc = await documentAccessible(env.DB, tenant.id, utilisateur, ctx.params.id ?? '');
   if (!doc?.cle_fichier) return absent();
 
@@ -30,7 +31,7 @@ export const GET: APIRoute = async (ctx) => {
     if (!pdf) return absent();
     reponse = servirPdf(pdf, doc.titre);
   } else {
-    if (!env.FICHIERS) return pageSansStockage(retour, await contact());
+    if (!env.FICHIERS) return pageSansStockage(retour, await contact(), await charte());
     reponse = await servir(env.FICHIERS, tenant.id, doc.cle_fichier, { cache: 'private, no-store', telechargement: { nom: doc.titre } });
     if (reponse.status === 404) return absent();
   }

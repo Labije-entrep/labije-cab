@@ -1,6 +1,6 @@
 # Labije Cab : dossier de livraison en production
 
-Version du 22 novembre 2026. Premier jet, à ajuster après la recette.
+Version du 22 novembre 2026, mise à jour le 9 décembre 2026 (retours de recette du gérant : migrations 0020 à 0027, rapport trimestriel fabriqué avec la dépendance `pdf-lib`). Premier jet, à ajuster après la recette.
 
 Ce dossier explique **comment mettre Labije Cab en production** et **comment livrer un premier cabinet**. Il est écrit pour être suivi dans l'ordre par quelqu'un qui n'a pas construit l'outil. Chaque étape a une **preuve** : on ne passe à la suivante que si elle est obtenue.
 
@@ -192,7 +192,7 @@ Notez le `database_id` renvoyé par la première commande et reportez-le **dans 
 npx wrangler d1 migrations apply labije-cab --remote -c wrangler.prod.toml
 ```
 
-**Preuve :** toutes les migrations (0001 à 0026) sont cochées. **Prenez ensuite un point de restauration** : `npx wrangler d1 time-travel info labije-cab` et notez la ligne « bookmark ».
+**Preuve :** toutes les migrations (0001 à 0027) sont cochées. **Prenez ensuite un point de restauration** : `npx wrangler d1 time-travel info labije-cab` et notez la ligne « bookmark ».
 
 ### Étape 4. Poser les secrets et les variables
 
@@ -223,7 +223,7 @@ Le jeton `CF_API_TOKEN` est limité à la zone de la plateforme, avec le droit �
 ### Étape 5. Construire et déployer le site et le traitement
 
 ```bash
-npm install
+npm install      # installe aussi pdf-lib, qui fabrique le rapport trimestriel
 npm run build
 npx wrangler deploy --dry-run -c wrangler.prod.toml
 npx wrangler deploy -c wrangler.prod.toml
@@ -292,8 +292,9 @@ Dans `/admin/reglages` :
 6. Un client de test est promu, reçoit son lien et voit son espace.
 7. Vous déclenchez le traitement quotidien : un bon de commande est produit. Pour le lancer à la main : `npx wrangler dev -c wrangler.cron.prod.toml --test-scheduled --remote`, puis `curl "http://localhost:8787/__scheduled"`.
 8. Un dépôt de rapport PDF et son téléchargement marchent (premier test réel du stockage R2).
+9. Le rapport trimestriel fabriqué : depuis la fiche d'un client de test, « Préparer le rapport… », « Relire le PDF » (le brouillon s'ouvre, marqué comme tel), puis « Publier le rapport » : le client le voit en tête de son accueil et peut le télécharger. Ce PDF est conservé en base : il se lit même sans stockage de fichiers.
 
-**Preuve :** les huit points sont cochés. Supprimez ensuite le cabinet de test depuis la console, ou suspendez-le.
+**Preuve :** les neuf points sont cochés. Supprimez ensuite le cabinet de test depuis la console, ou suspendez-le.
 
 ### Étape 12. Organiser la sauvegarde et la surveillance
 
@@ -335,11 +336,12 @@ Dérouler la **checklist de livraison d'un cabinet** (document séparé). Pour l
 
 1. Les évolutions passent par `develop` (demande de fusion, tests verts).
 2. Quand une version est validée en recette : demande de fusion de `develop` dans `master` (la branche est protégée).
-3. Sur `master` à jour : **migrations d'abord**, puis déploiement du code.
+3. Sur `master` à jour : **migrations d'abord**, puis déploiement du code. Cet ordre n'est pas facultatif : le nouveau code lit des colonnes que seules les migrations créent (les migrations 0020 à 0027 de décembre 2026, par exemple, ajoutent les données du rapport trimestriel, du profil client et des deux thèmes). Un déploiement avant la migration fait échouer des pages.
 
 ```bash
 npx wrangler d1 time-travel info labije-cab        # noter le point de restauration
 npx wrangler d1 migrations apply labije-cab --remote -c wrangler.prod.toml
+npm install                                        # première mise à jour de décembre 2026 : installe pdf-lib
 npm run build
 npx wrangler deploy -c wrangler.prod.toml
 npx wrangler deploy -c wrangler.cron.prod.toml
@@ -414,7 +416,7 @@ npx wrangler deploy -c wrangler.cron.prod.toml
 | --- | --- |
 | **Cabinet** | Un client de l'éditeur (B). Un « locataire » dans le produit. |
 | **Gestionnaire** | L'utilisateur du cabinet (associé, collaborateur, lecture). |
-| **Viewer** | Un client final d'un cabinet (D). |
+| **Client** | Un client final d'un cabinet (D). Le produit disait « viewer » avant décembre 2026 ; le mot subsiste dans certaines adresses techniques (`/gestionnaire/viewers/…`). |
 | **Éditeur** | Labije Software (A). |
 | **Nom d'hôte** | L'adresse sans le `https://` : `www.cabinet-b.fr`. Le produit reconnaît le cabinet grâce à lui. |
 | **CNAME** | Enregistrement DNS qui renvoie un nom vers un autre. |

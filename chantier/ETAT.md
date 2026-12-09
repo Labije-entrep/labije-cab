@@ -444,3 +444,11 @@ des blocs `:root[data-cabinet-theme]`.
 - Migrations `0024` et `0025`, à appliquer au prochain déploiement.
 
 - **Vérifié** : `npm test` (322), `npm run check` (0 erreur), `npm run build`, migrations `0024` et `0025` sur une base locale déjà remplie, PDF rendu en image (client simple et client chargé), écrans à 1440 et 375 px. **Non vérifié** : envoi réel d’e-mail, PDF ouvert dans Acrobat, Chrome ou un vrai téléphone, rôles `collaborateur` et `lecture` à l’écran, espace d’un client sans données à l’écran, dépôt réel d’un PDF.
+
+## Recette gérant, finitions et documentation (09/12/2026)
+
+- Finitions : « Private equity » devient « Capital-investissement » (migration `0027`, libellé resté d’origine seulement ; l’import CSV accepte encore l’ancien nom) ; page « Document introuvable » à la charte du cabinet ; historique des mouvements vide sans tableau ; « rapport du trimestre en préparation » côté client ; libellés de performance clarifiés ; grille de saisie des enveloppes élargie ; tâche du site courte (le message complet va dans les échanges) ; documents de démonstration sans lien mort.
+- Documentation : `livraison/MODE-EMPLOI-GESTIONNAIRE.md` et les fiches `livraison/modops/` réécrites pour l’application actuelle (menu à cinq entrées, « client » et non « viewer », fiche à quatre onglets, honoraires, rapport trimestriel, « Vous et vos photos », deux thèmes). Checklist de livraison, dossier de production et procédure Windows mis à jour : migrations `0001` à `0027`, `pdf-lib`, ordre « migrer puis déployer », saisies attendues du cabinet.
+- Versions Word : dossier « Mise à jour décembre 2026 » du dossier métier, mêmes noms que les originaux, qui n’ont pas été touchés. La fiche « Se connecter à la démonstration (pilote) » n’est pas reproduite : elle passait par la console du navigateur et est remplacée par « Essayer la démonstration » ; l’ancien .docx est à retirer du kit.
+- **À faire avant la livraison** : appliquer les migrations `0020` à `0027` puis déployer (dans cet ordre) ; la démonstration en ligne `labije-cab-demo` n’est pas redéployée et montre encore l’ancienne version (fiches pilote prévenues).
+- **Non vérifié** : envoi réel d’e-mails, rôles `collaborateur` et `lecture` à l’écran, PDF ouvert dans Acrobat.

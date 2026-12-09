@@ -440,7 +440,7 @@ let compteur = 0;
                 <div><dt>Valeur du point</dt><dd class="num">{euros(apercu.valeurCents)}</dd></div>
                 <div><dt>Versements cumulés nets</dt><dd class="num">{euros(apercu.verseCents)}{apercu.precedent && apercu.verseCents === apercu.precedent.verseCents ? ' (inchangés)' : ''}</dd></div>
                 <div>
-                  <dt>Performance du mois impliquée</dt>
+                  <dt>Performance impliquée</dt>
                   <dd class={`num ${apercu.forte ? 'perime' : ''}`}>{apercu.perfBp === null ? 'Non calculable : aucun point antérieur.' : `${signe(apercu.perfBp)}, depuis le point du ${dateCourte(apercu.precedent!.date)}`}</dd>
                 </div>
               </dl>
@@ -580,7 +580,7 @@ let compteur = 0;
       <input type="hidden" name="pf" value={pf?.id ?? ''} />
       <input type="hidden" name="n" value={enveloppes.length + 1} />
       <p class="aide">Une enveloppe qui a des lignes vaut la somme de ses lignes : sa valorisation est alors recalculée à l'enregistrement des lignes. La dernière ligne, vide, sert à ajouter. « Retirer » supprime l'enveloppe et ses lignes à l'enregistrement.</p>
-      <div class="defile">
+      <div class="defile grille-saisie">
         <table class="table">
           <thead><tr><th>Libellé</th><th>Type</th><th>Établissement</th><th>Ouverte le</th><th class="num">Valorisation (€)</th><th class="num">Perf. depuis le 1ᵉʳ janvier (%)</th><th>Arrêté le</th><th><span class="visuellement-cache">Retirer</span></th></tr></thead>
           <tbody id="grille-enveloppes">
@@ -620,7 +620,7 @@ let compteur = 0;
           return (
             <section style="margin-bottom: 2rem">
               <h2>{e.libelle} <span class="aide">— {euros(e.valorisation_cents)}</span></h2>
-              <div class="defile">
+              <div class="defile grille-saisie">
                 <table class="table">
                   <thead><tr><th>Libellé</th><th>Classe</th><th class="num">Valorisation (€)</th><th class="num">+/− value (€)</th><th class="num">Frais (%)</th><th>Arrêté le</th><th><span class="visuellement-cache">Retirer</span></th></tr></thead>
                   <tbody id={`grille-${e.id}`}>
@@ -701,7 +701,7 @@ let compteur = 0;
       <p class="aide">La saisie normale d'un mois est le <a href={`${base}?onglet=arrete${pf ? `&pf=${encodeURIComponent(pf.id)}` : ''}`}>nouvel arrêté</a>. Ici, on relit l'historique et, au besoin, on le corrige.</p>
       <div class="defile">
         <table class="table">
-          <thead><tr><th>Date</th><th class="num">Valeur</th><th class="num">Versements cumulés</th><th class="num">Performance du mois</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th class="num">Valeur</th><th class="num">Versements cumulés</th><th class="num">Depuis le point précédent</th><th></th></tr></thead>
           <tbody>
             {points.map((pt) => (
               <tr>
@@ -733,7 +733,7 @@ let compteur = 0;
             <div><dt>Valeur</dt><dd class="num">{euros(apercu.valeurCents)}</dd></div>
             <div><dt>Versements cumulés nets</dt><dd class="num">{euros(apercu.verseCents)}{apercu.precedent && apercu.verseCents === apercu.precedent.verseCents ? ' (inchangés)' : ''}</dd></div>
             <div>
-              <dt>Performance du mois impliquée</dt>
+              <dt>Performance impliquée</dt>
               <dd class={`num ${apercu.forte ? 'perime' : ''}`}>
                 {apercu.perfBp === null ? 'Non calculable : aucun point antérieur.' : `${signe(apercu.perfBp)}, depuis le point du ${dateCourte(apercu.precedent!.date)}`}
               </dd>
