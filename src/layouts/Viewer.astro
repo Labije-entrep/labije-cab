@@ -85,8 +85,10 @@ const suite = choix && /^[\w-]{1,64}$/.test(choix) ? `?p=${encodeURIComponent(ch
   .esp .esp-burger { display: none; }
   @media (max-width: 48rem) {
     .esp-barre { padding-top: var(--espace-s); padding-bottom: var(--espace-s); gap: var(--espace-s); }
-    .esp-marque { flex: 1; min-width: 0; font-size: 1.25rem; }
-    .esp .esp-burger { display: inline-block; }
+    /* Le nom du cabinet garde sa place entière : l'e-mail de sortie et le bouton passent à la ligne plutôt que de le recouvrir. */
+    .esp-marque { flex: 1 1 auto; font-size: 1.25rem; }
+    .esp .esp-burger { display: inline-block; padding: 0.55rem 1rem; min-height: 2.75rem; }
+    .esp-utilisateur { margin-left: auto; }
     .esp-menu { display: none; width: 100%; flex-direction: column; gap: var(--espace-s); }
     .esp-menu.ouvert { display: flex; }
     .esp-utilisateur > span { display: none; }
